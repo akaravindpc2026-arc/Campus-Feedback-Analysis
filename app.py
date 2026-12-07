@@ -1,483 +1,1043 @@
-"""Interactive student feedback analytics dashboard."""
+"""Campus Feedback Intelligence - interactive student feedback analytics dashboard."""
+from html import escape
 from pathlib import Path
-import json, re
+import inspect
+import json
+import re
+
 import joblib
 import pandas as pd
-import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
+import streamlit.components.v1 as components
 
 
+# --------------------------------------------------------------------------
+# Paths (unchanged: all project files live in the repository root)
+# --------------------------------------------------------------------------
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT
 MODELS = ROOT
 REPORTS = ROOT
-st.set_page_config(page_title='Campus Feedback Intelligence', page_icon='🎓', layout='wide')
-px.defaults.template = "plotly_dark"
-st.markdown("""
-<style>
-/* PREMIUM DARK CAMPUS THEME */
 
+
+def locate(filename, base):
+    """Return the expected path, or a safe alternative if the file sits in a sub-folder."""
+    for candidate in (base / filename, ROOT / filename, ROOT / 'data' / filename,
+                      ROOT / 'models' / filename, ROOT / 'reports' / filename):
+        if candidate.exists():
+            return candidate
+    return base / filename
+
+
+st.set_page_config(page_title='Campus Feedback Intelligence', page_icon='🎓',
+                   layout='wide', initial_sidebar_state='expanded')
+
+FONT = "Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+SENTIMENT_ORDER = ['Positive', 'Neutral', 'Negative']
+SENTIMENT_COLORS = {'Positive': '#34d399', 'Neutral': '#fbbf24', 'Negative': '#f87171'}
+
+
+def color_for(label):
+    return SENTIMENT_COLORS.get(str(label), '#38bdf8')
+
+
+def order_labels(labels):
+    labels = list(labels)
+    known = [s for s in SENTIMENT_ORDER if s in labels]
+    return known + sorted(str(l) for l in labels if l not in SENTIMENT_ORDER)
+
+
+# --------------------------------------------------------------------------
+# Styling (CSS lives only inside Python strings)
+# --------------------------------------------------------------------------
+BASE_CSS = """
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+:root {
+    --bg0: #060b16;
+    --bg1: #0a1322;
+    --border: rgba(120,170,210,.16);
+    --border-strong: rgba(34,211,238,.42);
+    --text: #e8f1fa;
+    --muted: #8fa6bd;
+    --cyan: #22d3ee;
+    --blue: #3b82f6;
+    --ease: cubic-bezier(.22,1,.36,1);
+}
+
+/* ---------- Base ---------- */
+html, body, .stApp, .stApp p, .stApp li, .stApp label, .stApp input,
+.stApp textarea, .stApp button, [data-testid="stMarkdownContainer"] {
+    font-family: Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+html { scroll-behavior: smooth; }
 .stApp {
+    color: var(--text);
+    overflow-x: hidden;
     background:
-        radial-gradient(ellipse at 10% 5%, #183653 0%, transparent 42%),
-        radial-gradient(ellipse at 90% 35%, #102c3d 0%, transparent 40%),
-        linear-gradient(145deg, #080f1c, #101b2b 55%, #0b1725);
-    color: #edf4fb;
+        linear-gradient(rgba(120,170,210,.035) 1px, transparent 1px) 0 0 / 46px 46px,
+        linear-gradient(90deg, rgba(120,170,210,.035) 1px, transparent 1px) 0 0 / 46px 46px,
+        radial-gradient(ellipse 60% 45% at 8% 0%, rgba(34,211,238,.13), transparent 70%),
+        radial-gradient(ellipse 55% 40% at 95% 30%, rgba(59,130,246,.14), transparent 70%),
+        linear-gradient(160deg, #060b16 0%, #0a1322 55%, #070e1b 100%);
+}
+[data-testid="stMain"], section.main { overflow-x: hidden; }
+[data-testid="stHeader"] { background: transparent; }
+[data-testid="stMainBlockContainer"], .main .block-container {
+    max-width: 1360px;
+    padding: 2.2rem 2.5rem 4rem;
+}
+.stApp p, .stApp li, .stApp label, [data-testid="stWidgetLabel"] p { color: var(--text); }
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p,
+.stApp small { color: var(--muted) !important; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #1d3350; border-radius: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* Hidden helper iframe that carries the scroll / count-up script */
+[data-testid="stElementContainer"]:has(iframe[height="0"]),
+.element-container:has(iframe[height="0"]) {
+    position: absolute; height: 0; margin: 0; padding: 0; overflow: hidden;
 }
 
-.main .block-container {
-    padding: 2.5rem 3rem 4rem;
-    max-width: 1450px;
-}
-
-/* HERO SECTION */
+/* ---------- Hero ---------- */
 .hero {
-    padding: 48px 42px;
-    border-radius: 24px;
-    background:
-        radial-gradient(circle at 85% 20%, #387da0 0%, transparent 38%),
-        linear-gradient(120deg, #102a43, #164b68);
-    border: 1px solid rgba(255,255,255,.12);
-    box-shadow: 0 20px 55px rgba(0,0,0,.25);
-    margin-bottom: 30px;
-    animation: heroEnter 1s ease-out both;
-}
-
-.hero h1 {
-    color: white;
-    font-size: clamp(2rem, 5vw, 3.5rem);
-    font-weight: 800;
-    letter-spacing: -1.5px;
-}
-
-.hero p {
-    color: #c8ddeb;
-    font-size: 1.08rem;
-    line-height: 1.8;
-}
-
-/* GLASS METRIC CARDS */
-[data-testid="stMetric"] {
-    background: linear-gradient(145deg,#1f374e,#112336);
-    padding: 24px;
-    border: 1px solid rgba(160,205,230,.17);
-    border-radius: 18px;
-    box-shadow: 0 12px 30px rgba(0,0,0,.16);
-    transition: transform .3s ease, box-shadow .3s ease;
-}
-
-[data-testid="stMetric"]:hover {
-    transform: translateY(-5px);
-    box-shadow: 0 18px 38px rgba(0,0,0,.3);
-}
-
-[data-testid="stMetricLabel"] p {
-    color: #a9bfd1 !important;
-    font-weight: 600 !important;
-}
-
-[data-testid="stMetricValue"] {
-    color: white !important;
-    font-weight: 800 !important;
-}
-
-/* HEADINGS */
-h1, h2, h3 {
-    color: #e7f3fb !important;
-    font-weight: 700 !important;
-}
-
-/* BUTTONS */
-.stButton > button {
-    border: 1px solid rgba(100,190,220,.35);
-    border-radius: 12px;
-    padding: 12px 24px;
-    background: linear-gradient(110deg,#17658a,#2385a0);
-    color: white;
-    font-weight: 700;
-    transition: all .25s ease;
-}
-
-.stButton > button:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 25px rgba(35,133,160,.3);
-}
-
-/* INPUTS */
-.stTextArea textarea, .stTextInput input {
-    background: #14263a !important;
-    color: white !important;
-    border: 1px solid #304b64 !important;
-    border-radius: 12px !important;
-}
-
-/* DATA TABLE */
-[data-testid="stDataFrame"] {
-    border: 1px solid #30465c;
-    border-radius: 14px;
+    position: relative;
     overflow: hidden;
+    padding: clamp(30px, 5vw, 66px) clamp(22px, 4vw, 58px);
+    border-radius: 18px;
+    border: 1px solid var(--border);
+    background:
+        radial-gradient(ellipse at 88% 0%, rgba(34,211,238,.16), transparent 55%),
+        radial-gradient(ellipse at 0% 100%, rgba(59,130,246,.18), transparent 55%),
+        linear-gradient(125deg, #0b1930 0%, #0d2540 55%, #0a1a30 100%);
+    box-shadow: 0 30px 80px -34px rgba(0,0,0,.75), inset 0 1px 0 rgba(255,255,255,.06);
+    margin-bottom: 22px;
+    animation: heroEnter 1s var(--ease) both;
+}
+.hero::before {
+    content: "";
+    position: absolute; inset: 0;
+    background-image:
+        linear-gradient(rgba(148,200,235,.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148,200,235,.08) 1px, transparent 1px);
+    background-size: 34px 34px;
+    -webkit-mask-image: linear-gradient(115deg, rgba(0,0,0,.9), transparent 72%);
+    mask-image: linear-gradient(115deg, rgba(0,0,0,.9), transparent 72%);
+    pointer-events: none;
+}
+.hero::after {
+    content: "";
+    position: absolute; left: 0; top: 0; width: 100%; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+    opacity: .75;
+}
+.hero-orb {
+    position: absolute; border-radius: 50%; pointer-events: none;
+    will-change: transform;
+}
+.hero-orb.o1 {
+    width: 420px; height: 420px; right: -120px; top: -160px;
+    background: radial-gradient(circle, rgba(34,211,238,.22), transparent 68%);
+    animation: orbA 19s ease-in-out infinite alternate;
+}
+.hero-orb.o2 {
+    width: 360px; height: 360px; left: 18%; bottom: -220px;
+    background: radial-gradient(circle, rgba(59,130,246,.24), transparent 68%);
+    animation: orbB 23s ease-in-out infinite alternate;
+}
+.hero-content { position: relative; z-index: 1; }
+.hero-eyebrow {
+    display: inline-flex; align-items: center; gap: 10px;
+    font-size: .74rem; font-weight: 600; letter-spacing: .18em; text-transform: uppercase;
+    color: #8fe3f2;
+    animation: heroEnter .9s var(--ease) .15s both;
+}
+.hero-eyebrow .dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--cyan);
+    animation: pulse 2.6s ease-out infinite;
+}
+.hero h1 {
+    margin: 14px 0 0 !important; padding: 0 !important;
+    font-size: clamp(2rem, 5.2vw, 3.6rem) !important;
+    font-weight: 800 !important; line-height: 1.05 !important;
+    letter-spacing: -.035em !important;
+    color: #f4f9fe !important;
+    background: linear-gradient(180deg, #ffffff 25%, #a8d8ee 100%);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: heroEnter .95s var(--ease) .25s both;
+}
+.hero h1 a, .hero [data-testid="stHeaderActionElements"] { display: none !important; }
+.hero-sub {
+    margin: 16px 0 0 !important;
+    max-width: 640px;
+    font-size: clamp(1rem, 2vw, 1.22rem); line-height: 1.6;
+    color: #bcd2e4 !important; font-weight: 400;
+    animation: heroEnter .95s var(--ease) .4s both;
+}
+.hero-chips {
+    display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px;
+    animation: heroEnter .95s var(--ease) .55s both;
+}
+.chip {
+    padding: 7px 14px; border-radius: 999px;
+    font-size: .8rem; font-weight: 500; color: #cfe6f4;
+    background: rgba(10,22,40,.55);
+    border: 1px solid rgba(120,190,225,.22);
 }
 
-/* ENTRANCE ANIMATION */
-@keyframes heroEnter {
-    from {
-        opacity: 0;
-        transform: translateY(18px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
+/* ---------- Section headings ---------- */
+.sec { margin: 46px 0 16px; }
+.sec-eyebrow {
+    display: flex; align-items: center; gap: 10px;
+    font-size: .72rem; font-weight: 600; letter-spacing: .18em; text-transform: uppercase;
+    color: var(--cyan);
+}
+.sec-eyebrow::after {
+    content: ""; width: 48px; height: 1px;
+    background: linear-gradient(90deg, var(--cyan), transparent);
+}
+.sec-title {
+    margin-top: 8px;
+    font-size: clamp(1.35rem, 2.5vw, 1.85rem); font-weight: 700;
+    letter-spacing: -.02em; color: #f1f7fd;
+}
+.sec-desc { margin-top: 6px; max-width: 64ch; font-size: .95rem; color: var(--muted); line-height: 1.55; }
+
+/* ---------- KPI cards ---------- */
+.kpi-grid {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px;
+    margin: 6px 0 4px;
+}
+.kpi {
+    position: relative; overflow: hidden;
+    padding: 20px 22px 18px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: linear-gradient(160deg, rgba(26,43,68,.72), rgba(12,22,38,.74));
+    box-shadow: 0 20px 40px -28px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.05);
+    transition: transform .35s var(--ease), border-color .3s ease, box-shadow .35s ease;
+}
+@supports (backdrop-filter: blur(1px)) {
+    .kpi { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+}
+.kpi::before {
+    content: ""; position: absolute; left: 22px; top: 0; width: 38px; height: 2px;
+    background: linear-gradient(90deg, var(--cyan), transparent);
+}
+.kpi:hover {
+    transform: translateY(-4px);
+    border-color: var(--border-strong);
+    box-shadow: 0 24px 44px -24px rgba(34,211,238,.38), inset 0 1px 0 rgba(255,255,255,.07);
+}
+.kpi-label {
+    font-size: .72rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--muted);
+}
+.kpi-value {
+    position: relative; margin-top: 10px;
+    font-size: clamp(1.75rem, 3.2vw, 2.4rem); font-weight: 700; line-height: 1.1;
+    letter-spacing: -.02em; color: #ffffff;
+    font-variant-numeric: tabular-nums;
+}
+.kpi-value.cfi-counting .kpi-num { visibility: hidden; }
+.kpi-ghost { position: absolute; left: 0; top: 0; white-space: nowrap; }
+.kpi-note { margin-top: 8px; font-size: .78rem; color: var(--muted); }
+
+/* ---------- Panels (bordered containers) ---------- */
+[data-testid="stVerticalBlockBorderWrapper"] {
+    border: 1px solid var(--border) !important;
+    border-radius: 14px !important;
+    background: linear-gradient(165deg, rgba(18,31,52,.74), rgba(9,18,32,.8));
+    box-shadow: 0 28px 50px -34px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.04);
+    padding: 6px 8px;
+    transition: border-color .3s ease, box-shadow .3s ease;
+}
+[data-testid="stVerticalBlockBorderWrapper"]:hover { border-color: rgba(34,211,238,.28) !important; }
+.panel-title { font-size: 1.02rem; font-weight: 600; color: #eaf3fb; letter-spacing: -.01em; }
+.panel-sub { margin: 2px 0 6px; font-size: .82rem; color: var(--muted); }
+[data-testid="stPlotlyChart"] { width: 100%; overflow: hidden; }
+[data-testid="stDataFrame"] { border-radius: 10px; overflow: hidden; }
+
+/* ---------- Sidebar ---------- */
+[data-testid="stSidebar"] {
+    background: linear-gradient(180deg, #08101e 0%, #0a1527 100%);
+    border-right: 1px solid var(--border);
+}
+.side-brand { display: flex; align-items: center; gap: 12px; margin: 4px 0 18px; }
+.side-mark {
+    width: 10px; height: 34px; border-radius: 3px;
+    background: linear-gradient(180deg, var(--cyan), var(--blue));
+    box-shadow: 0 0 18px rgba(34,211,238,.35);
+}
+.side-name { font-size: .95rem; font-weight: 700; color: #f1f7fd; line-height: 1.2; }
+.side-sub { font-size: .7rem; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); margin-top: 2px; }
+.side-title { font-size: 1.05rem; font-weight: 600; color: #eaf3fb; margin: 6px 0 4px; }
+
+/* ---------- Inputs ---------- */
+div[data-baseweb="input"], div[data-baseweb="textarea"], div[data-baseweb="select"] > div {
+    background: rgba(8,17,31,.85) !important;
+    border: 1px solid rgba(120,170,210,.22) !important;
+    border-radius: 10px !important;
+    transition: border-color .25s ease, box-shadow .25s ease;
+}
+div[data-baseweb="input"]:focus-within, div[data-baseweb="textarea"]:focus-within,
+div[data-baseweb="select"] > div:focus-within {
+    border-color: var(--cyan) !important;
+    box-shadow: 0 0 0 3px rgba(34,211,238,.16), 0 0 22px rgba(34,211,238,.1) !important;
+}
+[data-baseweb="base-input"] { background: transparent !important; }
+.stTextInput input, .stTextArea textarea {
+    background: transparent !important; color: #f1f7fd !important;
+    -webkit-text-fill-color: #f1f7fd;
+}
+.stTextInput input::placeholder, .stTextArea textarea::placeholder {
+    color: #6f869d !important; -webkit-text-fill-color: #6f869d; opacity: 1;
+}
+[data-baseweb="tag"] {
+    background: rgba(34,211,238,.14) !important;
+    border: 1px solid rgba(34,211,238,.35);
+    border-radius: 8px !important;
+}
+[data-baseweb="tag"] span { color: #d6f7fc !important; }
+div[data-baseweb="popover"] > div, ul[role="listbox"] {
+    background: #0e1b2f !important; border: 1px solid var(--border);
+}
+li[role="option"] { color: #e6f1fb !important; transition: background .2s ease; }
+li[role="option"]:hover, li[role="option"][aria-selected="true"] { background: rgba(34,211,238,.13) !important; }
+
+/* ---------- Buttons ---------- */
+.stButton > button, .stDownloadButton > button,
+[data-testid="stDownloadButton"] > button {
+    position: relative; overflow: hidden;
+    padding: 11px 26px;
+    border-radius: 10px;
+    font-weight: 600; letter-spacing: .01em;
+    color: #ffffff !important;
+    border: 1px solid rgba(34,211,238,.45);
+    background: linear-gradient(120deg, #0e7490 0%, #2563eb 100%);
+    box-shadow: 0 10px 24px -14px rgba(34,211,238,.6);
+    transition: transform .22s var(--ease), box-shadow .25s ease, filter .25s ease, border-color .25s ease;
+}
+.stDownloadButton > button, [data-testid="stDownloadButton"] > button {
+    background: rgba(34,211,238,.08);
+    box-shadow: none;
+}
+.stButton > button p, .stDownloadButton > button p,
+[data-testid="stDownloadButton"] > button p { color: inherit !important; margin: 0; position: relative; z-index: 1; }
+.stButton > button:hover, .stDownloadButton > button:hover,
+[data-testid="stDownloadButton"] > button:hover {
+    transform: translateY(-2px);
+    filter: brightness(1.12);
+    border-color: var(--cyan);
+    box-shadow: 0 14px 30px -12px rgba(34,211,238,.55);
+}
+.stButton > button:active, .stDownloadButton > button:active,
+[data-testid="stDownloadButton"] > button:active {
+    transform: translateY(0) scale(.97);
+    filter: brightness(.95);
+    transition-duration: .08s;
+}
+.stButton > button:focus-visible, .stDownloadButton > button:focus-visible {
+    outline: 2px solid var(--cyan); outline-offset: 2px;
+}
+/* Ripple: a centred pulse that expands while the button is pressed */
+.stButton > button::after, .stDownloadButton > button::after,
+[data-testid="stDownloadButton"] > button::after {
+    content: ""; position: absolute; left: 50%; top: 50%;
+    width: 24px; height: 24px; border-radius: 50%;
+    background: rgba(255,255,255,.34);
+    transform: translate(-50%, -50%) scale(0); opacity: 0;
+    pointer-events: none;
+}
+.stButton > button:active::after, .stDownloadButton > button:active::after,
+[data-testid="stDownloadButton"] > button:active::after {
+    transform: translate(-50%, -50%) scale(16); opacity: 1;
+    transition: transform .5s ease-out, opacity .5s ease-out;
 }
 
-/* SCROLL ANIMATIONS */
-@keyframes scrollReveal {
-    from {
-        opacity: .25;
-        transform: translateY(24px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
+/* ---------- Expander ---------- */
+[data-testid="stExpander"] {
+    border: 1px solid var(--border) !important;
+    border-radius: 14px !important;
+    background: linear-gradient(165deg, rgba(18,31,52,.66), rgba(9,18,32,.74));
+}
+[data-testid="stExpander"] summary { color: #eaf3fb; }
+[data-testid="stExpander"] summary:hover { color: var(--cyan); }
+.stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 6px 0 14px; }
+.stat {
+    padding: 14px 16px; border-radius: 12px;
+    border: 1px solid var(--border); background: rgba(10,20,36,.6);
+}
+.stat-label { font-size: .7rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.stat-value { margin-top: 6px; font-size: 1.4rem; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
+
+/* ---------- Prediction result ---------- */
+.pred {
+    margin-top: 16px; padding: 22px 24px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--c);
+    background: linear-gradient(160deg, rgba(22,38,62,.8), rgba(10,19,34,.82));
+    animation: resultIn .75s var(--ease) both;
+}
+.pred-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.pred-kicker { font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.pred-label { margin-top: 4px; font-size: clamp(1.4rem, 3vw, 1.9rem); font-weight: 700; color: var(--c); letter-spacing: -.02em; }
+.pred-badge {
+    padding: 7px 14px; border-radius: 999px; font-size: .82rem; font-weight: 600;
+    color: var(--c); border: 1px solid var(--c); background: rgba(255,255,255,.04);
+    font-variant-numeric: tabular-nums;
+}
+.conf-row {
+    display: grid; grid-template-columns: 92px minmax(0, 1fr) 58px; gap: 12px; align-items: center;
+    margin-top: 14px;
+    animation: resultIn .6s var(--ease) both;
+    animation-delay: calc(.15s + var(--i, 0) * .1s);
+}
+.conf-name { font-size: .86rem; color: #cfe0ee; font-weight: 500; }
+.conf-track { height: 8px; border-radius: 99px; background: rgba(255,255,255,.07); overflow: hidden; }
+.conf-fill {
+    height: 100%; border-radius: 99px; background: var(--c);
+    box-shadow: 0 0 14px -2px var(--c);
+    transform-origin: left center;
+    animation: confGrow 1.1s var(--ease) both;
+    animation-delay: calc(.3s + var(--i, 0) * .12s);
+}
+.conf-val { text-align: right; font-size: .86rem; color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ---------- Scroll reveal (classes are applied by the helper script) ---------- */
+.cfi-pre { opacity: 0; transform: translateY(28px); }
+.cfi-in { animation: revealUp .9s var(--ease) backwards; animation-delay: var(--d, 0ms); }
+.kpi-grid.cfi-pre { opacity: 1; transform: none; }
+.kpi-grid.cfi-pre .kpi { opacity: 0; transform: translateY(24px); }
+.kpi-grid.cfi-in { animation: none; }
+.kpi-grid.cfi-in .kpi {
+    animation: revealUp .8s var(--ease) backwards;
+    animation-delay: calc(var(--i, 0) * 90ms + var(--d, 0ms));
 }
 
-@supports (animation-timeline: view()) {
-    [data-testid="stMetric"],
-    [data-testid="stPlotlyChart"],
-    [data-testid="stDataFrame"] {
-        animation: scrollReveal linear both;
-        animation-timeline: view();
-        animation-range: entry 0% entry 35%;
-    }
+/* ---------- Plotly chart entrance and hover (SVG classes are Plotly's own) ---------- */
+.cfi-in .js-plotly-plot .barlayer .point path {
+    transform-box: fill-box; transform-origin: 50% 100%;
+    animation: barGrowV .95s var(--ease) backwards;
+    animation-delay: calc(var(--t, 0) * 120ms + var(--p, 0) * 55ms + 150ms);
 }
+.cfi-hbar .js-plotly-plot .barlayer .point path {
+    transform-origin: 0% 50%;
+    animation-name: barGrowH;
+}
+.cfi-in .js-plotly-plot .barlayer .point text {
+    animation: fadeIn .6s ease backwards;
+    animation-delay: calc(var(--p, 0) * 55ms + 700ms);
+}
+.cfi-in .js-plotly-plot .pielayer {
+    transform-box: fill-box; transform-origin: 50% 50%;
+    animation: donutIn 1.1s var(--ease) .1s backwards;
+}
+.cfi-in .js-plotly-plot .pielayer .slice {
+    animation: fadeIn .7s ease backwards;
+    animation-delay: calc(var(--p, 0) * 160ms + 250ms);
+}
+.js-plotly-plot .slice path { transition: filter .25s ease; cursor: pointer; }
+.js-plotly-plot .slice:hover path { filter: brightness(1.18) drop-shadow(0 0 9px rgba(34,211,238,.4)); }
+.js-plotly-plot .barlayer .point path { transition: opacity .2s ease, filter .2s ease; }
+.cfi-hovering .barlayer .point path { opacity: .42; }
+.cfi-hovering .barlayer .point.cfi-hl path { opacity: 1; filter: drop-shadow(0 0 8px rgba(34,211,238,.55)); }
 
-/* MOBILE RESPONSIVE */
+/* ---------- Keyframes ---------- */
+@keyframes heroEnter { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes revealUp { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+@keyframes resultIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes confGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes barGrowV { from { transform: scaleY(0); opacity: .25; } to { transform: scaleY(1); opacity: 1; } }
+@keyframes barGrowH { from { transform: scaleX(0); opacity: .25; } to { transform: scaleX(1); opacity: 1; } }
+@keyframes donutIn { from { opacity: 0; transform: rotate(-70deg) scale(.82); } to { opacity: 1; transform: none; } }
+@keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(34,211,238,.5); }
+    70% { box-shadow: 0 0 0 9px rgba(34,211,238,0); }
+    100% { box-shadow: 0 0 0 0 rgba(34,211,238,0); }
+}
+@keyframes orbA { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(-60px,40px,0) scale(1.12); } }
+@keyframes orbB { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(70px,-30px,0) scale(1.1); } }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1000px) {
+    .kpi-grid, .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 768px) {
-    .main .block-container {
-        padding: 1.2rem 1rem 3rem;
-    }
-
-    .hero {
-        padding: 30px 22px;
-    }
-
-    [data-testid="stMetric"] {
-        padding: 16px;
-    }
+    [data-testid="stMainBlockContainer"], .main .block-container { padding: 1.4rem 1rem 3rem; }
+    .sec { margin-top: 36px; }
+    .hero-orb.o1 { width: 280px; height: 280px; }
+}
+@media (max-width: 520px) {
+    .kpi-grid { gap: 10px; }
+    .kpi { padding: 15px 14px 14px; }
+    .kpi::before { left: 14px; }
+    .conf-row { grid-template-columns: 74px minmax(0, 1fr) 50px; gap: 9px; }
+    .pred { padding: 18px 16px; }
 }
 
-/* ACCESSIBILITY */
+/* ---------- Accessibility: reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
     *, *::before, *::after {
         animation: none !important;
         transition: none !important;
-    }
-}
-
-/* ===== PREMIUM INTERACTION ANIMATIONS ===== */
-
-/* Smooth scrolling */
-html {
-    scroll-behavior: smooth;
-}
-
-/* Section reveal */
-[data-testid="stPlotlyChart"],
-[data-testid="stDataFrame"] {
-    animation: sectionReveal .9s ease both;
-}
-
-@keyframes sectionReveal {
-    from {
-        opacity: 0;
-        transform: translateY(35px);
-        filter: blur(3px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-        filter: blur(0);
-    }
-}
-
-/* Growing bar chart */
-.js-plotly-plot .barlayer .trace path {
-    transform-box: fill-box;
-    transform-origin: center bottom;
-    animation: barGrow 1.15s cubic-bezier(.2,.8,.2,1) both;
-}
-
-@keyframes barGrow {
-    from {
-        transform: scaleY(.03);
-        opacity: .25;
-    }
-    to {
-        transform: scaleY(1);
-        opacity: 1;
-    }
-}
-
-/* Smooth chart transitions */
-.js-plotly-plot .plot {
-    transition: opacity .5s ease, transform .5s ease;
-}
-
-/* Card hover and touch */
-[data-testid="stMetric"],
-[data-testid="stPlotlyChart"] {
-    transition: transform .35s ease,
-                box-shadow .35s ease;
-}
-
-[data-testid="stMetric"]:hover,
-[data-testid="stPlotlyChart"]:hover {
-    transform: translateY(-5px);
-    box-shadow: 0 16px 35px rgba(30,150,200,.16);
-}
-
-/* Button interaction */
-.stButton button {
-    position: relative;
-    overflow: hidden;
-    transition: all .25s ease !important;
-}
-
-.stButton button:active {
-    transform: scale(.96) !important;
-    filter: brightness(1.2);
-}
-
-/* Input focus glow */
-.stTextInput input:focus,
-.stTextArea textarea:focus {
-    border-color: #48c6df !important;
-    box-shadow: 0 0 0 3px rgba(72,198,223,.15) !important;
-}
-
-/* Smooth links and controls */
-button, a, input, textarea {
-    transition: all .25s ease;
-}
-
-/* Chart line drawing */
-.js-plotly-plot .scatterlayer .trace path.js-line {
-    animation: lineDraw 1.5s ease both;
-}
-
-@keyframes lineDraw {
-    from {
-        stroke-dasharray: 1200;
-        stroke-dashoffset: 1200;
-    }
-    to {
-        stroke-dasharray: 1200;
-        stroke-dashoffset: 0;
-    }
-}
-
-/* Respect reduced motion preferences */
-@media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-        animation: none !important;
         scroll-behavior: auto !important;
-        transition: none !important;
     }
+    .cfi-pre, .kpi-grid.cfi-pre .kpi { opacity: 1 !important; transform: none !important; }
 }
+"""
 
-</style>
-""", unsafe_allow_html=True)
+# Per-bar / per-trace / per-slice stagger indices (read by the animation delays above).
+STAGGER_CSS = ''.join(
+    f'.js-plotly-plot .point:nth-child({n}),.js-plotly-plot .slice:nth-child({n}){{--p:{n - 1};}}'
+    for n in range(1, 25)
+) + ''.join(
+    f'.js-plotly-plot .barlayer .trace:nth-child({n}){{--t:{n - 1};}}' for n in range(1, 6)
+)
 
-st.markdown('<div class="hero"><h1>🎓 Campus Feedback Intelligence</h1><p>Student voice analytics · Sentiment insights · Aspect-level feedback exploration</p></div>', unsafe_allow_html=True)
+st.markdown('<style>' + BASE_CSS + STAGGER_CSS + '</style>', unsafe_allow_html=True)
 
-@st.cache_data
+
+# --------------------------------------------------------------------------
+# Scroll-reveal + count-up helper (runs once in a hidden component iframe and
+# works on the parent page; it degrades gracefully if the browser blocks it)
+# --------------------------------------------------------------------------
+CFI_SCRIPT = r"""
+<script>
+(function () {
+  var P, doc;
+  try { P = window.parent; doc = P.document; void doc.body; } catch (err) { return; }
+  var S = P.__cfi = P.__cfi || { revealed: {}, counted: {} };
+  if (typeof S.destroy === 'function') { try { S.destroy(); } catch (err) {} }
+
+  var reduce = false;
+  try { reduce = P.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (err) {}
+
+  var SEL = '.cfi-rv, [data-testid="stVerticalBlockBorderWrapper"], [data-testid="stExpander"], ' +
+            '[data-testid="stPlotlyChart"], [data-testid="stDataFrame"]';
+  var timers = [];
+  function later(fn, ms) { var t = P.setTimeout(fn, ms); timers.push(t); return t; }
+
+  /* ---- reveal on scroll ---- */
+  var io = null;
+  if (!reduce && 'IntersectionObserver' in P) {
+    io = new P.IntersectionObserver(function (entries) {
+      var hits = [];
+      entries.forEach(function (e) { if (e.isIntersecting) hits.push(e.target); });
+      hits.sort(function (a, b) {
+        var ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+        return (ra.top - rb.top) || (ra.left - rb.left);
+      });
+      hits.forEach(function (el, i) { io.unobserve(el); reveal(el, i * 100); });
+    }, { threshold: 0.08, rootMargin: '0px 0px -5% 0px' });
+  }
+
+  function eligible(el) {
+    if (el.closest('[data-testid="stSidebar"]')) return false;
+    var p = el.parentElement;
+    return !(p && p.closest(SEL));
+  }
+
+  function markPlot(el) {
+    try {
+      var gd = el.querySelector('.js-plotly-plot');
+      if (gd && gd.data && gd.data[0] && gd.data[0].orientation === 'h') el.classList.add('cfi-hbar');
+    } catch (err) {}
+  }
+
+  function whenReady(el, cb) {
+    var isChart = el.matches('[data-testid="stPlotlyChart"]') || el.querySelector('[data-testid="stPlotlyChart"]');
+    if (!isChart) { cb(); return; }
+    var tries = 0;
+    (function poll() {
+      var gd = el.querySelector('.js-plotly-plot');
+      var ready = gd && gd.querySelector('.barlayer .point, .pielayer .slice');
+      if (ready || tries++ > 25) { markPlot(el); bindCharts(); cb(); return; }
+      later(poll, 100);
+    })();
+  }
+
+  function reveal(el, delay) {
+    whenReady(el, function () {
+      el.style.setProperty('--d', delay + 'ms');
+      el.classList.remove('cfi-pre');
+      el.classList.add('cfi-in');
+      if (el.__cfiKey) S.revealed[el.__cfiKey] = 1;
+      if (el.classList.contains('kpi-grid')) countKpis(el);
+    });
+  }
+
+  function scan() {
+    var list = doc.querySelectorAll(SEL), n = 0;
+    for (var i = 0; i < list.length; i++) {
+      var el = list[i];
+      if (!eligible(el)) continue;
+      var key = (el.getAttribute('data-testid') || String(el.className).split(' ')[0]) + '#' + (n++);
+      if (el.__cfiSeen) continue;
+      el.__cfiSeen = true;
+      el.__cfiKey = key;
+      if (reduce || !io || S.revealed[key]) { markPlot(el); continue; }
+      el.classList.add('cfi-pre');
+      io.observe(el);
+    }
+    bindCharts();
+  }
+
+  /* ---- hover emphasis on bar charts (uses Plotly's own hover events) ---- */
+  function clearHl(gd) {
+    var h = gd.querySelectorAll('.cfi-hl');
+    for (var i = 0; i < h.length; i++) h[i].classList.remove('cfi-hl');
+    gd.classList.remove('cfi-hovering');
+  }
+  function attach(gd) {
+    gd.on('plotly_hover', function (ev) {
+      try {
+        var p = ev.points && ev.points[0];
+        if (!p) return;
+        var traces = gd.querySelectorAll('.barlayer .trace');
+        if (!traces.length) return;
+        var tr = traces[p.curveNumber];
+        var pt = tr && tr.querySelectorAll('.point')[p.pointNumber];
+        clearHl(gd);
+        if (pt) { pt.classList.add('cfi-hl'); gd.classList.add('cfi-hovering'); }
+      } catch (err) {}
+    });
+    gd.on('plotly_unhover', function () { clearHl(gd); });
+  }
+  function bindCharts() {
+    var gds = doc.querySelectorAll('.js-plotly-plot');
+    for (var i = 0; i < gds.length; i++) {
+      var gd = gds[i];
+      if (gd.__cfiHover || typeof gd.on !== 'function') continue;
+      gd.__cfiHover = true;
+      try { attach(gd); } catch (err) {}
+    }
+  }
+
+  /* ---- count-up for KPI cards (only the first time, never on reruns) ---- */
+  function countKpis(grid) {
+    if (reduce) return;
+    var boxes = grid.querySelectorAll('.kpi-value');
+    Array.prototype.forEach.call(boxes, function (box, i) {
+      var id = 'kpi' + i;
+      if (S.counted[id]) return;
+      var num = box.querySelector('.kpi-num');
+      if (!num) return;
+      var m = num.textContent.trim().match(/^([^0-9-]*)(-?[0-9][0-9,]*)(\.[0-9]+)?(.*)$/);
+      if (!m) return;
+      var dec = m[3] ? m[3].length - 1 : 0;
+      var target = parseFloat(m[2].replace(/,/g, '') + (m[3] || ''));
+      if (!isFinite(target) || target === 0) { S.counted[id] = 1; return; }
+      S.counted[id] = 1;
+      var useComma = m[2].indexOf(',') > -1;
+      function fmt(v) {
+        var s = v.toFixed(dec);
+        if (useComma) {
+          var parts = s.split('.');
+          parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+          s = parts.join('.');
+        }
+        return m[1] + s + m[4];
+      }
+      var ghost = doc.createElement('span');
+      ghost.className = 'kpi-ghost';
+      ghost.setAttribute('aria-hidden', 'true');
+      ghost.textContent = fmt(0);
+      box.appendChild(ghost);
+      box.classList.add('cfi-counting');
+      function finish() {
+        box.classList.remove('cfi-counting');
+        if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
+      }
+      var dur = 1500, delay = i * 110 + 250, t0 = null;
+      function step(ts) {
+        if (!box.isConnected) return;
+        if (t0 === null) t0 = ts;
+        var p = Math.min(1, (ts - t0) / dur);
+        ghost.textContent = fmt(target * (1 - Math.pow(1 - p, 3)));
+        if (p < 1) P.requestAnimationFrame(step); else finish();
+      }
+      later(function () { P.requestAnimationFrame(step); }, delay);
+      later(finish, delay + dur + 1200);
+    });
+  }
+
+  /* ---- wiring ---- */
+  var mo = new P.MutationObserver(function (records) {
+    for (var i = 0; i < records.length; i++) {
+      var t = records[i].target;
+      if (!(t && t.closest && t.closest('.js-plotly-plot'))) { scan(); return; }
+    }
+  });
+  mo.observe(doc.body, { childList: true, subtree: true });
+  scan();
+  [400, 1000, 2000, 4000].forEach(function (ms) { later(bindCharts, ms); });
+
+  /* safety net: never leave something hidden that is already on screen */
+  [4000, 8000].forEach(function (ms) {
+    later(function () {
+      var pend = doc.querySelectorAll('.cfi-pre');
+      for (var i = 0; i < pend.length; i++) {
+        var r = pend[i].getBoundingClientRect();
+        if (r.top < P.innerHeight && r.bottom > 0) {
+          if (io) io.unobserve(pend[i]);
+          reveal(pend[i], 0);
+        }
+      }
+    }, ms);
+  });
+
+  S.destroy = function () {
+    try { mo.disconnect(); } catch (err) {}
+    try { if (io) io.disconnect(); } catch (err) {}
+    timers.forEach(function (t) { P.clearTimeout(t); });
+  };
+})();
+</script>
+"""
+
+for _height in (0, 1):
+    try:
+        components.html(CFI_SCRIPT, height=_height)
+        break
+    except Exception:
+        continue
+
+
+# --------------------------------------------------------------------------
+# Data / model loading (cached)
+# --------------------------------------------------------------------------
+@st.cache_data(show_spinner=False)
 def load_data():
-    f = DATA / 'student_feedback.csv'; a = DATA / 'aspect_sentiment_annotations.csv'
-    if not f.exists() or not a.exists(): return None, None
-    return pd.read_csv(f), pd.read_csv(a)
+    f = locate('student_feedback.csv', DATA)
+    a = locate('aspect_sentiment_annotations.csv', DATA)
+    if not f.exists() or not a.exists():
+        return None
+    feedback = pd.read_csv(f)
+    annotations = pd.read_csv(a)
+
+    # Most discussed aspects (all annotations, as before)
+    aspect_counts = (annotations['aspect'].value_counts().head(12)
+                     .rename_axis('Aspect').reset_index(name='Mentions'))
+
+    # Sentiment by aspect (excluding unspecified aspects, top 12)
+    valid = annotations[annotations['aspect'].ne('Unspecified aspect')]
+    top = valid['aspect'].value_counts().head(12).index.tolist()
+    table = (valid[valid['aspect'].isin(top)]
+             .groupby(['aspect', 'sentiment']).size()
+             .unstack(fill_value=0).reindex(top).fillna(0).astype(int))
+    return {'df': feedback, 'aspects': annotations, 'aspect_counts': aspect_counts,
+            'aspect_table': table, 'top': top}
+
 
 @st.cache_resource
 def load_model():
-    p = MODELS / 'sentiment_pipeline.joblib'
+    p = locate('sentiment_pipeline.joblib', MODELS)
     return joblib.load(p) if p.exists() else None
 
-df, aspects = load_data(); model = load_model()
-if df is None or aspects is None or model is None:
+
+@st.cache_data(show_spinner=False)
+def filter_feedback(_df, selected, search):
+    out = _df[_df['sentiment'].isin(selected)]
+    query = search.strip()
+    if query:
+        out = out[out['text'].str.contains(query, case=False, na=False, regex=False)]
+    return out, out.to_csv(index=False).encode('utf-8')
+
+
+# --------------------------------------------------------------------------
+# UI helpers
+# --------------------------------------------------------------------------
+_PLOTLY_HAS_WIDTH = 'width' in inspect.signature(st.plotly_chart).parameters
+CHART_CONFIG = {'displayModeBar': False, 'displaylogo': False, 'responsive': True, 'scrollZoom': False}
+
+
+def render_chart(fig, key):
+    if _PLOTLY_HAS_WIDTH:
+        st.plotly_chart(fig, width='stretch', config=CHART_CONFIG, key=key)
+    else:
+        st.plotly_chart(fig, use_container_width=True, config=CHART_CONFIG, key=key)
+
+
+def show_table(frame):
+    cfg = {
+        'text': st.column_config.TextColumn('Feedback', width='large'),
+        'sentiment': st.column_config.TextColumn('Sentiment', width='small'),
+        'annotation_count': st.column_config.NumberColumn('Annotations', width='small', format='%d'),
+    }
+    for extra in ({'width': 'stretch'}, {'use_container_width': True}):
+        try:
+            st.dataframe(frame, hide_index=True, column_config=cfg, **extra)
+            return
+        except Exception:
+            continue
+    st.dataframe(frame)
+
+
+def panel():
+    try:
+        return st.container(border=True)
+    except TypeError:
+        return st.container()
+
+
+def panel_head(title, sub):
+    st.markdown(f'<div class="panel-title">{title}</div><div class="panel-sub">{sub}</div>',
+                unsafe_allow_html=True)
+
+
+def section(eyebrow, title, desc):
+    st.markdown(f'<div class="sec cfi-rv"><div class="sec-eyebrow">{eyebrow}</div>'
+                f'<div class="sec-title" role="heading" aria-level="2">{title}</div>'
+                f'<div class="sec-desc">{desc}</div></div>', unsafe_allow_html=True)
+
+
+def kpi(label, value, note, i):
+    return (f'<div class="kpi" style="--i:{i}"><div class="kpi-label">{label}</div>'
+            f'<div class="kpi-value"><span class="kpi-num">{value}</span></div>'
+            f'<div class="kpi-note">{note}</div></div>')
+
+
+def style_fig(fig, height):
+    fig.update_layout(
+        height=height, autosize=True, dragmode=False,
+        margin=dict(l=8, r=16, t=14, b=8),
+        paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
+        font=dict(family=FONT, color='#c5d4e3', size=12),
+        hoverlabel=dict(bgcolor='#0b1626', bordercolor='#22d3ee', align='left',
+                        font=dict(family=FONT, color='#e8f1fa', size=13)),
+        legend=dict(font=dict(color='#c5d4e3', size=12), bgcolor='rgba(0,0,0,0)'),
+    )
+    return fig
+
+
+def sentiment_donut(view):
+    counts = view['sentiment'].value_counts()
+    labels = order_labels(counts.index.tolist())
+    values = [int(counts[l]) for l in labels]
+    total = sum(values)
+    fig = go.Figure(go.Pie(
+        labels=labels, values=values, hole=0.66, sort=False, direction='clockwise',
+        marker=dict(colors=[color_for(l) for l in labels], line=dict(color='#0a1322', width=3)),
+        textinfo='none',
+        hovertemplate='<b>%{label}</b><br>%{value:,} reviews<br>%{percent}<extra></extra>',
+    ))
+    style_fig(fig, 400)
+    fig.update_layout(
+        showlegend=True,
+        legend=dict(orientation='h', x=0.5, xanchor='center', y=-0.02, yanchor='top',
+                    font=dict(color='#c5d4e3', size=13), bgcolor='rgba(0,0,0,0)'),
+        margin=dict(l=8, r=8, t=8, b=36),
+        annotations=[dict(
+            text=f'<b>{total:,}</b><br><span style="font-size:12px;color:#8fa6bd">reviews</span>',
+            x=0.5, y=0.5, showarrow=False, font=dict(size=30, color='#ffffff', family=FONT))],
+    )
+    return fig
+
+
+def aspect_bar(aspect_counts, total_annotations):
+    data = aspect_counts.sort_values('Mentions')
+    share = (data['Mentions'] / max(total_annotations, 1) * 100).tolist()
+    fig = go.Figure(go.Bar(
+        x=data['Mentions'], y=data['Aspect'], orientation='h',
+        marker=dict(color=data['Mentions'], colorscale=[[0, '#1d4ed8'], [1, '#22d3ee']], line=dict(width=0)),
+        text=data['Mentions'], texttemplate='%{x:,}', textposition='outside', cliponaxis=False,
+        textfont=dict(color='#b5c7d9', size=12),
+        customdata=share,
+        hovertemplate='<b>%{y}</b><br>%{x:,} mentions<br>%{customdata:.1f}% of all annotations<extra></extra>',
+    ))
+    style_fig(fig, 400)
+    fig.update_layout(bargap=0.28, showlegend=False)
+    fig.update_xaxes(showgrid=True, gridcolor='rgba(148,163,184,.09)', zeroline=False, showline=False,
+                     tickfont=dict(color='#8fa6bd'), range=[0, float(data['Mentions'].max()) * 1.18])
+    fig.update_yaxes(showgrid=False, automargin=True, tickfont=dict(color='#d3e1ee', size=12))
+    return fig
+
+
+def aspect_sentiment_bar(table):
+    shares = table.div(table.sum(axis=1).replace(0, 1), axis=0) * 100
+    fig = go.Figure()
+    for sent in order_labels(table.columns.tolist()):
+        fig.add_trace(go.Bar(
+            x=table.index.tolist(), y=table[sent], name=str(sent),
+            marker=dict(color=color_for(sent), line=dict(width=0)),
+            customdata=shares[sent],
+            hovertemplate=('<b>%{x}</b><br>' + str(sent) +
+                           ': %{y:,} mentions<br>%{customdata:.1f}% of this aspect<extra></extra>'),
+        ))
+    style_fig(fig, 460)
+    fig.update_layout(
+        barmode='group', bargap=0.22, bargroupgap=0.06,
+        legend=dict(orientation='h', x=0, y=1.1, font=dict(color='#c5d4e3', size=12), bgcolor='rgba(0,0,0,0)'),
+        margin=dict(l=8, r=12, t=40, b=8),
+    )
+    fig.update_xaxes(showgrid=False, tickangle=-30, automargin=True, tickfont=dict(color='#d3e1ee', size=11),
+                     linecolor='rgba(148,163,184,.25)', categoryorder='array', categoryarray=table.index.tolist())
+    fig.update_yaxes(showgrid=True, gridcolor='rgba(148,163,184,.09)', zeroline=False,
+                     tickfont=dict(color='#8fa6bd'), title=None)
+    return fig
+
+
+def prediction_card(label, classes, proba):
+    lookup = {str(c): float(p) for c, p in zip(classes, proba)}
+    top_conf = lookup.get(str(label), max(lookup.values()) if lookup else 0.0) * 100
+    rows = ''
+    for i, (cls, p) in enumerate(sorted(lookup.items(), key=lambda kv: kv[1], reverse=True)):
+        pct = p * 100
+        rows += (f'<div class="conf-row" style="--i:{i};--c:{color_for(cls)}">'
+                 f'<span class="conf-name">{escape(cls)}</span>'
+                 f'<div class="conf-track"><div class="conf-fill" style="width:{pct:.1f}%"></div></div>'
+                 f'<span class="conf-val">{pct:.1f}%</span></div>')
+    return (f'<div class="pred" style="--c:{color_for(label)}"><div class="pred-top"><div>'
+            f'<div class="pred-kicker">Predicted overall sentiment</div>'
+            f'<div class="pred-label">{escape(str(label))}</div></div>'
+            f'<div class="pred-badge">{top_conf:.1f}% confidence</div></div>{rows}</div>')
+
+
+# --------------------------------------------------------------------------
+# Load project data
+# --------------------------------------------------------------------------
+bundle = load_data()
+model = load_model()
+
+chips = ['EduRABSA ASTE dataset']
+if bundle is not None:
+    chips = [f"{len(bundle['df']):,} student reviews",
+             f"{len(bundle['aspects']):,} aspect annotations",
+             'Sentiment model: Positive · Neutral · Negative']
+chip_html = ''.join(f'<span class="chip">{escape(c)}</span>' for c in chips)
+
+st.markdown(
+    '<div class="hero"><span class="hero-orb o1"></span><span class="hero-orb o2"></span>'
+    '<div class="hero-content">'
+    '<div class="hero-eyebrow"><span class="dot"></span>Student feedback analytics</div>'
+    '<h1>Campus Feedback Intelligence</h1>'
+    '<p class="hero-sub">Transforming Student Voices into Actionable Insights</p>'
+    f'<div class="hero-chips">{chip_html}</div>'
+    '</div></div>', unsafe_allow_html=True)
+
+if bundle is None or model is None:
     st.warning('Project data and trained model are not present yet. Run `python train_model.py` from the project folder first. The training script downloads the cited public dataset and builds all required files.')
     st.code('pip install -r requirements.txt\npython train_model.py\nstreamlit run app.py', language='bash')
     st.stop()
 
-# Filters
+df = bundle['df']
+aspects = bundle['aspects']
+
+# --------------------------------------------------------------------------
+# Sidebar filters
+# --------------------------------------------------------------------------
 with st.sidebar:
-    st.header('Explore feedback')
+    st.markdown('<div class="side-brand"><span class="side-mark"></span><div>'
+                '<div class="side-name">Campus Feedback<br>Intelligence</div>'
+                '<div class="side-sub">Analytics console</div></div></div>'
+                '<div class="side-title">Explore feedback</div>', unsafe_allow_html=True)
     sentiments = sorted(df['sentiment'].dropna().unique().tolist())
     selected = st.multiselect('Sentiment', sentiments, default=sentiments)
     search = st.text_input('Search feedback text')
     st.caption('Dataset: EduRABSA ASTE (public tertiary student reviews)')
-view = df[df['sentiment'].isin(selected)]
-if search.strip(): view = view[view['text'].str.contains(search, case=False, na=False)]
 
-c1,c2,c3,c4 = st.columns(4)
-c1.metric('Student reviews', f'{len(view):,}')
-c2.metric('Aspect annotations', f'{len(aspects):,}')
-c3.metric('Positive share', f"{(view.sentiment.eq('Positive').mean()*100 if len(view) else 0):.1f}%")
-c4.metric('Unique sentiment labels', f"{view.sentiment.nunique()}")
+view, csv_bytes = filter_feedback(df, tuple(selected), search)
 
-left,right = st.columns(2)
+# --------------------------------------------------------------------------
+# KPI cards
+# --------------------------------------------------------------------------
+positive_share = view['sentiment'].eq('Positive').mean() * 100 if len(view) else 0
+st.markdown(
+    '<div class="kpi-grid cfi-rv">'
+    + kpi('Student reviews', f'{len(view):,}', 'Matching current filters', 0)
+    + kpi('Aspect annotations', f'{len(aspects):,}', 'Across the full dataset', 1)
+    + kpi('Positive share', f'{positive_share:.1f}%', 'Of filtered reviews', 2)
+    + kpi('Sentiment categories', f'{view["sentiment"].nunique()}', 'Labels in current view', 3)
+    + '</div>', unsafe_allow_html=True)
+
+# --------------------------------------------------------------------------
+# Sentiment + aspect overview
+# --------------------------------------------------------------------------
+section('Overview', 'Feedback landscape',
+        'How students feel overall, and which aspects of campus life they talk about most.')
+left, right = st.columns(2, gap='large')
 with left:
-    counts = view['sentiment'].value_counts().rename_axis('Sentiment').reset_index(name='Reviews')
-    st.subheader('Sentiment distribution')
-    
-/* ===== PREMIUM INTERACTION ANIMATIONS ===== */
-
-/* Smooth scrolling */
-html {
-    scroll-behavior: smooth;
-}
-
-/* Section reveal */
-[data-testid="stPlotlyChart"],
-[data-testid="stDataFrame"] {
-    animation: sectionReveal .9s ease both;
-}
-
-@keyframes sectionReveal {
-    from {
-        opacity: 0;
-        transform: translateY(35px);
-        filter: blur(3px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-        filter: blur(0);
-    }
-}
-
-/* Growing bar chart */
-.js-plotly-plot .barlayer .trace path {
-    transform-box: fill-box;
-    transform-origin: center bottom;
-    animation: barGrow 1.15s cubic-bezier(.2,.8,.2,1) both;
-}
-
-@keyframes barGrow {
-    from {
-        transform: scaleY(.03);
-        opacity: .25;
-    }
-    to {
-        transform: scaleY(1);
-        opacity: 1;
-    }
-}
-
-/* Smooth chart transitions */
-.js-plotly-plot .plot {
-    transition: opacity .5s ease, transform .5s ease;
-}
-
-/* Card hover and touch */
-[data-testid="stMetric"],
-[data-testid="stPlotlyChart"] {
-    transition: transform .35s ease,
-                box-shadow .35s ease;
-}
-
-[data-testid="stMetric"]:hover,
-[data-testid="stPlotlyChart"]:hover {
-    transform: translateY(-5px);
-    box-shadow: 0 16px 35px rgba(30,150,200,.16);
-}
-
-/* Button interaction */
-.stButton button {
-    position: relative;
-    overflow: hidden;
-    transition: all .25s ease !important;
-}
-
-.stButton button:active {
-    transform: scale(.96) !important;
-    filter: brightness(1.2);
-}
-
-/* Input focus glow */
-.stTextInput input:focus,
-.stTextArea textarea:focus {
-    border-color: #48c6df !important;
-    box-shadow: 0 0 0 3px rgba(72,198,223,.15) !important;
-}
-
-/* Smooth links and controls */
-button, a, input, textarea {
-    transition: all .25s ease;
-}
-
-/* Chart line drawing */
-.js-plotly-plot .scatterlayer .trace path.js-line {
-    animation: lineDraw 1.5s ease both;
-}
-
-@keyframes lineDraw {
-    from {
-        stroke-dasharray: 1200;
-        stroke-dashoffset: 1200;
-    }
-    to {
-        stroke-dasharray: 1200;
-        stroke-dashoffset: 0;
-    }
-}
-
-/* Respect reduced motion preferences */
-@media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-        animation: none !important;
-        scroll-behavior: auto !important;
-        transition: none !important;
-    }
-}
-
+    with panel():
+        panel_head('Sentiment distribution', 'Share of filtered reviews by overall sentiment')
+        if view.empty:
+            st.info('No feedback matches the current filters.')
+        else:
+            render_chart(sentiment_donut(view), 'chart_sentiment')
 with right:
-    st.subheader('Most discussed aspects')
-    aspect_counts = aspects['aspect'].value_counts().head(12).rename_axis('Aspect').reset_index(name='Mentions')
-    st.plotly_chart(px.bar(aspect_counts.sort_values('Mentions'), x='Mentions', y='Aspect', orientation='h', color='Mentions', color_continuous_scale='Blues'), use_container_width=True)
+    with panel():
+        panel_head('Most discussed aspects', 'Top 12 aspects by number of annotations')
+        render_chart(aspect_bar(bundle['aspect_counts'], len(aspects)), 'chart_aspects')
 
-st.subheader('Sentiment by aspect')
-valid_aspects = aspects[aspects['aspect'].ne('Unspecified aspect')]
-pivot = valid_aspects.groupby(['aspect','sentiment']).size().reset_index(name='Mentions')
-top = valid_aspects['aspect'].value_counts().head(12).index
-pivot = pivot[pivot.aspect.isin(top)]
-st.plotly_chart(px.bar(pivot, x='aspect', y='Mentions', color='sentiment', barmode='group',
-    color_discrete_map={'Positive':'#16a085','Neutral':'#e0a12b','Negative':'#d9534f'}), use_container_width=True)
+section('Aspect analysis', 'Sentiment by aspect',
+        'Positive, neutral and negative mentions for the twelve most discussed aspects (unspecified aspects excluded).')
+with panel():
+    panel_head('Sentiment by aspect', 'Grouped by aspect and sentiment')
+    render_chart(aspect_sentiment_bar(bundle['aspect_table']), 'chart_aspect_sentiment')
 
-st.subheader('Try a feedback prediction')
-user_text = st.text_area('Enter a student comment', placeholder='Example: The course materials are useful but the assessment instructions are unclear.')
-if st.button('Analyse feedback', type='primary'):
-    if not user_text.strip(): st.info('Enter a comment to analyse.')
-    else:
-        prediction = model.predict([re.sub(r'\s+',' ',user_text.lower()).strip()])[0]
-        proba = model.predict_proba([user_text])[0]
-        classes = model.classes_
-        st.success(f'Predicted overall sentiment: **{prediction}**')
-        st.plotly_chart(px.bar(pd.DataFrame({'Sentiment':classes,'Confidence':proba}), x='Sentiment', y='Confidence', color='Sentiment'), use_container_width=True)
-        st.caption('This is a model prediction, not a verified judgement. Review context and mixed opinions may affect accuracy.')
+# --------------------------------------------------------------------------
+# Prediction
+# --------------------------------------------------------------------------
+section('Model playground', 'Try a feedback prediction',
+        'Enter a student comment and the trained sentiment model returns its prediction with class probabilities.')
+with panel():
+    user_text = st.text_area('Enter a student comment', height=130,
+                             placeholder='Example: The course materials are useful but the assessment instructions are unclear.')
+    if st.button('Analyse feedback', type='primary'):
+        if not user_text.strip():
+            st.info('Enter a comment to analyse.')
+        else:
+            cleaned = re.sub(r'\s+', ' ', user_text.lower()).strip()
+            prediction = model.predict([cleaned])[0]
+            proba = model.predict_proba([cleaned])[0]
+            st.markdown(prediction_card(prediction, list(model.classes_), proba), unsafe_allow_html=True)
+            st.caption('This is a model prediction, not a verified judgement. Review context and mixed opinions may affect accuracy.')
 
-st.subheader('Feedback records')
-st.dataframe(view[['text','sentiment','annotation_count']].head(500), use_container_width=True, hide_index=True)
-st.download_button('Download filtered feedback CSV', view.to_csv(index=False).encode('utf-8'), 'filtered_student_feedback.csv', 'text/csv')
+# --------------------------------------------------------------------------
+# Records + download
+# --------------------------------------------------------------------------
+section('Records', 'Feedback records',
+        'Search and filter the underlying student comments, then export the filtered set.')
+with panel():
+    st.caption(f'Showing the first {min(len(view), 500):,} of {len(view):,} matching records')
+    show_table(view[['text', 'sentiment', 'annotation_count']].head(500))
+    st.download_button('Download filtered feedback CSV', csv_bytes,
+                       'filtered_student_feedback.csv', 'text/csv', key='download_filtered_csv')
 
-metrics_path = REPORTS / 'model_metrics.json'
+# --------------------------------------------------------------------------
+# Model evaluation
+# --------------------------------------------------------------------------
+metrics_path = locate('model_metrics.json', REPORTS)
 if metrics_path.exists():
     metrics = json.loads(metrics_path.read_text())
     with st.expander('Model evaluation and dataset notes'):
-        st.write(f"Hold-out accuracy: **{metrics['accuracy']:.3f}** · Macro-F1: **{metrics['macro_f1']:.3f}**")
-        st.json({'train_rows':metrics['train_rows'],'test_rows':metrics['test_rows'],'labels':metrics['labels']})
+        stats = []
+        if 'accuracy' in metrics:
+            stats.append(('Hold-out accuracy', f"{metrics['accuracy']:.3f}"))
+        if 'macro_f1' in metrics:
+            stats.append(('Macro-F1', f"{metrics['macro_f1']:.3f}"))
+        if 'train_rows' in metrics:
+            stats.append(('Training rows', f"{metrics['train_rows']:,}"))
+        if 'test_rows' in metrics:
+            stats.append(('Test rows', f"{metrics['test_rows']:,}"))
+        if stats:
+            st.markdown('<div class="stat-grid">' + ''.join(
+                f'<div class="stat"><div class="stat-label">{escape(k)}</div><div class="stat-value">{escape(v)}</div></div>'
+                for k, v in stats) + '</div>', unsafe_allow_html=True)
+        st.json({'train_rows': metrics.get('train_rows'), 'test_rows': metrics.get('test_rows'),
+                 'labels': metrics.get('labels')})
+        report_path = locate('classification_report.csv', REPORTS)
+        if report_path.exists():
+            try:
+                st.markdown('**Per-class classification report**')
+                st.dataframe(pd.read_csv(report_path, index_col=0))
+            except Exception:
+                pass
         st.caption('Evaluation uses a stratified 80/20 hold-out split. Scores are generated by train_model.py on the downloaded dataset.')
 st.caption('Research dataset: EduRABSA ASTE. Public tertiary student reviews; not a survey of this specific campus. See DATASET_SOURCE.md for attribution and licence.')
