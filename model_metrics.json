@@ -1,0 +1,64 @@
+{
+  "dataset_id": "yhua219/EduRABSA_ASTE",
+  "review_rows": 6390,
+  "aspect_annotation_rows": 26885,
+  "train_rows": 5112,
+  "test_rows": 1278,
+  "accuracy": 0.7621283255086072,
+  "macro_f1": 0.6439025144067626,
+  "classification_report": {
+    "Negative": {
+      "precision": 0.6730769230769231,
+      "recall": 0.7310704960835509,
+      "f1-score": 0.7008760951188986,
+      "support": 383.0
+    },
+    "Neutral": {
+      "precision": 0.35964912280701755,
+      "recall": 0.41414141414141414,
+      "f1-score": 0.38497652582159625,
+      "support": 99.0
+    },
+    "Positive": {
+      "precision": 0.8729946524064172,
+      "recall": 0.8203517587939698,
+      "f1-score": 0.8458549222797928,
+      "support": 796.0
+    },
+    "accuracy": 0.7621283255086072,
+    "macro avg": {
+      "precision": 0.6352402327634527,
+      "recall": 0.6551878896729783,
+      "f1-score": 0.6439025144067626,
+      "support": 1278.0
+    },
+    "weighted avg": {
+      "precision": 0.7733157026696904,
+      "recall": 0.7621283255086072,
+      "f1-score": 0.7667048033032796,
+      "support": 1278.0
+    }
+  },
+  "confusion_matrix": [
+    [
+      280,
+      34,
+      69
+    ],
+    [
+      32,
+      41,
+      26
+    ],
+    [
+      104,
+      39,
+      653
+    ]
+  ],
+  "labels": [
+    "Negative",
+    "Neutral",
+    "Positive"
+  ]
+}
