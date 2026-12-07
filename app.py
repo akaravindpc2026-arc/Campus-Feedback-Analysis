@@ -12,27 +12,171 @@ DATA = ROOT
 MODELS = ROOT
 REPORTS = ROOT
 st.set_page_config(page_title='Campus Feedback Intelligence', page_icon='🎓', layout='wide')
-st.markdown('''<style>
-.main {background:#f7f9fc}.block-container{padding-top:1.5rem;max-width:1450px}
+px.defaults.template = "plotly_dark"
+st.markdown("""
+<style>
+/* PREMIUM DARK CAMPUS THEME */
+
+.stApp {
+    background:
+        radial-gradient(ellipse at 10% 5%, #183653 0%, transparent 42%),
+        radial-gradient(ellipse at 90% 35%, #102c3d 0%, transparent 40%),
+        linear-gradient(145deg, #080f1c, #101b2b 55%, #0b1725);
+    color: #edf4fb;
+}
+
+.main .block-container {
+    padding: 2.5rem 3rem 4rem;
+    max-width: 1450px;
+}
+
+/* HERO SECTION */
+.hero {
+    padding: 48px 42px;
+    border-radius: 24px;
+    background:
+        radial-gradient(circle at 85% 20%, #387da0 0%, transparent 38%),
+        linear-gradient(120deg, #102a43, #164b68);
+    border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 20px 55px rgba(0,0,0,.25);
+    margin-bottom: 30px;
+    animation: heroEnter 1s ease-out both;
+}
+
+.hero h1 {
+    color: white;
+    font-size: clamp(2rem, 5vw, 3.5rem);
+    font-weight: 800;
+    letter-spacing: -1.5px;
+}
+
+.hero p {
+    color: #c8ddeb;
+    font-size: 1.08rem;
+    line-height: 1.8;
+}
+
+/* GLASS METRIC CARDS */
 [data-testid="stMetric"] {
-    background: #ffffff;
-    padding: 20px;
-    border: 1px solid #dce4ee;
-    border-radius: 14px;
+    background: linear-gradient(145deg,#1f374e,#112336);
+    padding: 24px;
+    border: 1px solid rgba(160,205,230,.17);
+    border-radius: 18px;
+    box-shadow: 0 12px 30px rgba(0,0,0,.16);
+    transition: transform .3s ease, box-shadow .3s ease;
+}
+
+[data-testid="stMetric"]:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 18px 38px rgba(0,0,0,.3);
 }
 
 [data-testid="stMetricLabel"] p {
-    color: #334155 !important;
+    color: #a9bfd1 !important;
     font-weight: 600 !important;
 }
 
 [data-testid="stMetricValue"] {
-    color: #123b5d !important;
+    color: white !important;
     font-weight: 800 !important;
 }
-.hero{padding:26px 30px;border-radius:18px;background:linear-gradient(115deg,#102a43,#245b86);color:white;margin-bottom:20px}
-.hero h1{color:white;margin:0}.hero p{color:#dbeafe;margin:8px 0 0}
-</style>''', unsafe_allow_html=True)
+
+/* HEADINGS */
+h1, h2, h3 {
+    color: #e7f3fb !important;
+    font-weight: 700 !important;
+}
+
+/* BUTTONS */
+.stButton > button {
+    border: 1px solid rgba(100,190,220,.35);
+    border-radius: 12px;
+    padding: 12px 24px;
+    background: linear-gradient(110deg,#17658a,#2385a0);
+    color: white;
+    font-weight: 700;
+    transition: all .25s ease;
+}
+
+.stButton > button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(35,133,160,.3);
+}
+
+/* INPUTS */
+.stTextArea textarea, .stTextInput input {
+    background: #14263a !important;
+    color: white !important;
+    border: 1px solid #304b64 !important;
+    border-radius: 12px !important;
+}
+
+/* DATA TABLE */
+[data-testid="stDataFrame"] {
+    border: 1px solid #30465c;
+    border-radius: 14px;
+    overflow: hidden;
+}
+
+/* ENTRANCE ANIMATION */
+@keyframes heroEnter {
+    from {
+        opacity: 0;
+        transform: translateY(18px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* SCROLL ANIMATIONS */
+@keyframes scrollReveal {
+    from {
+        opacity: .25;
+        transform: translateY(24px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@supports (animation-timeline: view()) {
+    [data-testid="stMetric"],
+    [data-testid="stPlotlyChart"],
+    [data-testid="stDataFrame"] {
+        animation: scrollReveal linear both;
+        animation-timeline: view();
+        animation-range: entry 0% entry 35%;
+    }
+}
+
+/* MOBILE RESPONSIVE */
+@media (max-width: 768px) {
+    .main .block-container {
+        padding: 1.2rem 1rem 3rem;
+    }
+
+    .hero {
+        padding: 30px 22px;
+    }
+
+    [data-testid="stMetric"] {
+        padding: 16px;
+    }
+}
+
+/* ACCESSIBILITY */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+</style>
+""", unsafe_allow_html=True)
+
 st.markdown('<div class="hero"><h1>🎓 Campus Feedback Intelligence</h1><p>Student voice analytics · Sentiment insights · Aspect-level feedback exploration</p></div>', unsafe_allow_html=True)
 
 @st.cache_data
