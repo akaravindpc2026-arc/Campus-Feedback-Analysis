@@ -1,0 +1,95 @@
+"""Interactive student feedback analytics dashboard."""
+from pathlib import Path
+import json, re
+import joblib
+import pandas as pd
+import plotly.express as px
+import streamlit as st
+
+ROOT = Path(__file__).resolve().parent
+DATA = ROOT / 'data'; MODELS = ROOT / 'models'; REPORTS = ROOT / 'reports'
+st.set_page_config(page_title='Campus Feedback Intelligence', page_icon='🎓', layout='wide')
+st.markdown('''<style>
+.main {background:#f7f9fc}.block-container{padding-top:1.5rem;max-width:1450px}
+[data-testid="stMetric"]{background:white;padding:18px;border:1px solid #e7ebf2;border-radius:14px}
+.hero{padding:26px 30px;border-radius:18px;background:linear-gradient(115deg,#102a43,#245b86);color:white;margin-bottom:20px}
+.hero h1{color:white;margin:0}.hero p{color:#dbeafe;margin:8px 0 0}
+</style>''', unsafe_allow_html=True)
+st.markdown('<div class="hero"><h1>🎓 Campus Feedback Intelligence</h1><p>Student voice analytics · Sentiment insights · Aspect-level feedback exploration</p></div>', unsafe_allow_html=True)
+
+@st.cache_data
+def load_data():
+    f = DATA / 'student_feedback.csv'; a = DATA / 'aspect_sentiment_annotations.csv'
+    if not f.exists() or not a.exists(): return None, None
+    return pd.read_csv(f), pd.read_csv(a)
+
+@st.cache_resource
+def load_model():
+    p = MODELS / 'sentiment_pipeline.joblib'
+    return joblib.load(p) if p.exists() else None
+
+df, aspects = load_data(); model = load_model()
+if df is None or aspects is None or model is None:
+    st.warning('Project data and trained model are not present yet. Run `python train_model.py` from the project folder first. The training script downloads the cited public dataset and builds all required files.')
+    st.code('pip install -r requirements.txt\npython train_model.py\nstreamlit run app.py', language='bash')
+    st.stop()
+
+# Filters
+with st.sidebar:
+    st.header('Explore feedback')
+    sentiments = sorted(df['sentiment'].dropna().unique().tolist())
+    selected = st.multiselect('Sentiment', sentiments, default=sentiments)
+    search = st.text_input('Search feedback text')
+    st.caption('Dataset: EduRABSA ASTE (public tertiary student reviews)')
+view = df[df['sentiment'].isin(selected)]
+if search.strip(): view = view[view['text'].str.contains(search, case=False, na=False)]
+
+c1,c2,c3,c4 = st.columns(4)
+c1.metric('Student reviews', f'{len(view):,}')
+c2.metric('Aspect annotations', f'{len(aspects):,}')
+c3.metric('Positive share', f"{(view.sentiment.eq('Positive').mean()*100 if len(view) else 0):.1f}%")
+c4.metric('Unique sentiment labels', f"{view.sentiment.nunique()}")
+
+left,right = st.columns(2)
+with left:
+    counts = view['sentiment'].value_counts().rename_axis('Sentiment').reset_index(name='Reviews')
+    st.subheader('Sentiment distribution')
+    st.plotly_chart(px.pie(counts, names='Sentiment', values='Reviews', hole=.55, color='Sentiment',
+        color_discrete_map={'Positive':'#16a085','Neutral':'#e0a12b','Negative':'#d9534f'}), use_container_width=True)
+with right:
+    st.subheader('Most discussed aspects')
+    aspect_counts = aspects['aspect'].value_counts().head(12).rename_axis('Aspect').reset_index(name='Mentions')
+    st.plotly_chart(px.bar(aspect_counts.sort_values('Mentions'), x='Mentions', y='Aspect', orientation='h', color='Mentions', color_continuous_scale='Blues'), use_container_width=True)
+
+st.subheader('Sentiment by aspect')
+valid_aspects = aspects[aspects['aspect'].ne('Unspecified aspect')]
+pivot = valid_aspects.groupby(['aspect','sentiment']).size().reset_index(name='Mentions')
+top = valid_aspects['aspect'].value_counts().head(12).index
+pivot = pivot[pivot.aspect.isin(top)]
+st.plotly_chart(px.bar(pivot, x='aspect', y='Mentions', color='sentiment', barmode='group',
+    color_discrete_map={'Positive':'#16a085','Neutral':'#e0a12b','Negative':'#d9534f'}), use_container_width=True)
+
+st.subheader('Try a feedback prediction')
+user_text = st.text_area('Enter a student comment', placeholder='Example: The course materials are useful but the assessment instructions are unclear.')
+if st.button('Analyse feedback', type='primary'):
+    if not user_text.strip(): st.info('Enter a comment to analyse.')
+    else:
+        prediction = model.predict([re.sub(r'\s+',' ',user_text.lower()).strip()])[0]
+        proba = model.predict_proba([user_text])[0]
+        classes = model.classes_
+        st.success(f'Predicted overall sentiment: **{prediction}**')
+        st.plotly_chart(px.bar(pd.DataFrame({'Sentiment':classes,'Confidence':proba}), x='Sentiment', y='Confidence', color='Sentiment'), use_container_width=True)
+        st.caption('This is a model prediction, not a verified judgement. Review context and mixed opinions may affect accuracy.')
+
+st.subheader('Feedback records')
+st.dataframe(view[['text','sentiment','annotation_count']].head(500), use_container_width=True, hide_index=True)
+st.download_button('Download filtered feedback CSV', view.to_csv(index=False).encode('utf-8'), 'filtered_student_feedback.csv', 'text/csv')
+
+metrics_path = REPORTS / 'model_metrics.json'
+if metrics_path.exists():
+    metrics = json.loads(metrics_path.read_text())
+    with st.expander('Model evaluation and dataset notes'):
+        st.write(f"Hold-out accuracy: **{metrics['accuracy']:.3f}** · Macro-F1: **{metrics['macro_f1']:.3f}**")
+        st.json({'train_rows':metrics['train_rows'],'test_rows':metrics['test_rows'],'labels':metrics['labels']})
+        st.caption('Evaluation uses a stratified 80/20 hold-out split. Scores are generated by train_model.py on the downloaded dataset.')
+st.caption('Research dataset: EduRABSA ASTE. Public tertiary student reviews; not a survey of this specific campus. See DATASET_SOURCE.md for attribution and licence.')
