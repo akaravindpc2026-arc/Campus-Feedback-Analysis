@@ -14,7 +14,22 @@ REPORTS = ROOT
 st.set_page_config(page_title='Campus Feedback Intelligence', page_icon='🎓', layout='wide')
 st.markdown('''<style>
 .main {background:#f7f9fc}.block-container{padding-top:1.5rem;max-width:1450px}
-[data-testid="stMetric"]{background:white;padding:18px;border:1px solid #e7ebf2;border-radius:14px}
+[data-testid="stMetric"] {
+    background: #ffffff;
+    padding: 20px;
+    border: 1px solid #dce4ee;
+    border-radius: 14px;
+}
+
+[data-testid="stMetricLabel"] p {
+    color: #334155 !important;
+    font-weight: 600 !important;
+}
+
+[data-testid="stMetricValue"] {
+    color: #123b5d !important;
+    font-weight: 800 !important;
+}
 .hero{padding:26px 30px;border-radius:18px;background:linear-gradient(115deg,#102a43,#245b86);color:white;margin-bottom:20px}
 .hero h1{color:white;margin:0}.hero p{color:#dbeafe;margin:8px 0 0}
 </style>''', unsafe_allow_html=True)
