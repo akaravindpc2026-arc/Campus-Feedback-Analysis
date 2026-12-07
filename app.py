@@ -174,6 +174,120 @@ h1, h2, h3 {
         transition: none !important;
     }
 }
+
+/* ===== PREMIUM INTERACTION ANIMATIONS ===== */
+
+/* Smooth scrolling */
+html {
+    scroll-behavior: smooth;
+}
+
+/* Section reveal */
+[data-testid="stPlotlyChart"],
+[data-testid="stDataFrame"] {
+    animation: sectionReveal .9s ease both;
+}
+
+@keyframes sectionReveal {
+    from {
+        opacity: 0;
+        transform: translateY(35px);
+        filter: blur(3px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+        filter: blur(0);
+    }
+}
+
+/* Growing bar chart */
+.js-plotly-plot .barlayer .trace path {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: barGrow 1.15s cubic-bezier(.2,.8,.2,1) both;
+}
+
+@keyframes barGrow {
+    from {
+        transform: scaleY(.03);
+        opacity: .25;
+    }
+    to {
+        transform: scaleY(1);
+        opacity: 1;
+    }
+}
+
+/* Smooth chart transitions */
+.js-plotly-plot .plot {
+    transition: opacity .5s ease, transform .5s ease;
+}
+
+/* Card hover and touch */
+[data-testid="stMetric"],
+[data-testid="stPlotlyChart"] {
+    transition: transform .35s ease,
+                box-shadow .35s ease;
+}
+
+[data-testid="stMetric"]:hover,
+[data-testid="stPlotlyChart"]:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 16px 35px rgba(30,150,200,.16);
+}
+
+/* Button interaction */
+.stButton button {
+    position: relative;
+    overflow: hidden;
+    transition: all .25s ease !important;
+}
+
+.stButton button:active {
+    transform: scale(.96) !important;
+    filter: brightness(1.2);
+}
+
+/* Input focus glow */
+.stTextInput input:focus,
+.stTextArea textarea:focus {
+    border-color: #48c6df !important;
+    box-shadow: 0 0 0 3px rgba(72,198,223,.15) !important;
+}
+
+/* Smooth links and controls */
+button, a, input, textarea {
+    transition: all .25s ease;
+}
+
+/* Chart line drawing */
+.js-plotly-plot .scatterlayer .trace path.js-line {
+    animation: lineDraw 1.5s ease both;
+}
+
+@keyframes lineDraw {
+    from {
+        stroke-dasharray: 1200;
+        stroke-dashoffset: 1200;
+    }
+    to {
+        stroke-dasharray: 1200;
+        stroke-dashoffset: 0;
+    }
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation: none !important;
+        scroll-behavior: auto !important;
+        transition: none !important;
+    }
+}
+
 </style>
 """, unsafe_allow_html=True)
 
