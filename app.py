@@ -330,8 +330,120 @@ left,right = st.columns(2)
 with left:
     counts = view['sentiment'].value_counts().rename_axis('Sentiment').reset_index(name='Reviews')
     st.subheader('Sentiment distribution')
-    st.plotly_chart(px.pie(counts, names='Sentiment', values='Reviews', hole=.55, color='Sentiment',
-        color_discrete_map={'Positive':'#16a085','Neutral':'#e0a12b','Negative':'#d9534f'}), use_container_width=True)
+    
+/* ===== PREMIUM INTERACTION ANIMATIONS ===== */
+
+/* Smooth scrolling */
+html {
+    scroll-behavior: smooth;
+}
+
+/* Section reveal */
+[data-testid="stPlotlyChart"],
+[data-testid="stDataFrame"] {
+    animation: sectionReveal .9s ease both;
+}
+
+@keyframes sectionReveal {
+    from {
+        opacity: 0;
+        transform: translateY(35px);
+        filter: blur(3px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+        filter: blur(0);
+    }
+}
+
+/* Growing bar chart */
+.js-plotly-plot .barlayer .trace path {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: barGrow 1.15s cubic-bezier(.2,.8,.2,1) both;
+}
+
+@keyframes barGrow {
+    from {
+        transform: scaleY(.03);
+        opacity: .25;
+    }
+    to {
+        transform: scaleY(1);
+        opacity: 1;
+    }
+}
+
+/* Smooth chart transitions */
+.js-plotly-plot .plot {
+    transition: opacity .5s ease, transform .5s ease;
+}
+
+/* Card hover and touch */
+[data-testid="stMetric"],
+[data-testid="stPlotlyChart"] {
+    transition: transform .35s ease,
+                box-shadow .35s ease;
+}
+
+[data-testid="stMetric"]:hover,
+[data-testid="stPlotlyChart"]:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 16px 35px rgba(30,150,200,.16);
+}
+
+/* Button interaction */
+.stButton button {
+    position: relative;
+    overflow: hidden;
+    transition: all .25s ease !important;
+}
+
+.stButton button:active {
+    transform: scale(.96) !important;
+    filter: brightness(1.2);
+}
+
+/* Input focus glow */
+.stTextInput input:focus,
+.stTextArea textarea:focus {
+    border-color: #48c6df !important;
+    box-shadow: 0 0 0 3px rgba(72,198,223,.15) !important;
+}
+
+/* Smooth links and controls */
+button, a, input, textarea {
+    transition: all .25s ease;
+}
+
+/* Chart line drawing */
+.js-plotly-plot .scatterlayer .trace path.js-line {
+    animation: lineDraw 1.5s ease both;
+}
+
+@keyframes lineDraw {
+    from {
+        stroke-dasharray: 1200;
+        stroke-dashoffset: 1200;
+    }
+    to {
+        stroke-dasharray: 1200;
+        stroke-dashoffset: 0;
+    }
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation: none !important;
+        scroll-behavior: auto !important;
+        transition: none !important;
+    }
+}
+
 with right:
     st.subheader('Most discussed aspects')
     aspect_counts = aspects['aspect'].value_counts().head(12).rename_axis('Aspect').reset_index(name='Mentions')
