@@ -6,8 +6,11 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
+
 ROOT = Path(__file__).resolve().parent
-DATA = ROOT / 'data'; MODELS = ROOT / 'models'; REPORTS = ROOT / 'reports'
+DATA = ROOT
+MODELS = ROOT
+REPORTS = ROOT
 st.set_page_config(page_title='Campus Feedback Intelligence', page_icon='🎓', layout='wide')
 st.markdown('''<style>
 .main {background:#f7f9fc}.block-container{padding-top:1.5rem;max-width:1450px}
