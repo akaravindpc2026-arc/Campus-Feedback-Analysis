@@ -89,6 +89,10 @@ BASE_CSS = """
     --neu: #e0a93b;
     --neg: #ec5b6e;
     --ease: cubic-bezier(.22,1,.36,1);
+    --spring: cubic-bezier(.34,1.45,.64,1);
+}
+@supports (transition-timing-function: linear(0, 1)) {
+    :root { --spring: linear(0, 0.12 2.5%, 0.5 7.5%, 0.86 13%, 1.05 19%, 1.09 23.5%, 1.05 29%, 1.01 37%, 0.99 46%, 1.003 58%, 1 100%); }
 }
 
 /* ---------- Base ---------- */
@@ -100,6 +104,7 @@ html { scroll-behavior: smooth; }
 .stApp {
     color: var(--text);
     overflow-x: hidden;
+    isolation: isolate;
     background:
         linear-gradient(rgba(148,163,184,.022) 1px, transparent 1px) 0 0 / 48px 48px,
         linear-gradient(90deg, rgba(148,163,184,.022) 1px, transparent 1px) 0 0 / 48px 48px,
@@ -121,6 +126,22 @@ html { scroll-behavior: smooth; }
 ::-webkit-scrollbar-thumb { background: #27324a; border-radius: 8px; }
 ::-webkit-scrollbar-thumb:hover { background: #38466a; }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* Atmosphere: two huge, soft light fields drifting very slowly (transform only, GPU friendly) */
+.stApp::before, .stApp::after {
+    content: ""; position: fixed; z-index: -1; pointer-events: none; border-radius: 50%;
+    will-change: transform;
+}
+.stApp::before {
+    width: 75vmax; height: 75vmax; left: -28vmax; top: -34vmax;
+    background: radial-gradient(circle, rgba(59,99,217,.14), transparent 62%);
+    animation: atmoA 42s ease-in-out infinite alternate;
+}
+.stApp::after {
+    width: 70vmax; height: 70vmax; right: -30vmax; bottom: -38vmax;
+    background: radial-gradient(circle, rgba(var(--accent-rgb), .10), transparent 62%);
+    animation: atmoB 52s ease-in-out infinite alternate;
+}
 
 /* Hidden helper iframe that carries the scroll / count-up script */
 [data-testid="stElementContainer"]:has(iframe[height="0"]),
@@ -157,8 +178,17 @@ html { scroll-behavior: smooth; }
 .hero::after {
     content: "";
     position: absolute; left: 0; top: 0; width: 100%; height: 2px;
-    background: linear-gradient(90deg, transparent, var(--accent), transparent);
-    opacity: .7;
+    background: linear-gradient(90deg, transparent 0%, var(--accent) 30%, #8ceedf 50%, var(--accent) 70%, transparent 100%);
+    background-size: 50% 100%;
+    opacity: .8;
+    animation: lineFlow 7s linear infinite;
+}
+.hero-sheen {
+    position: absolute; top: -40%; bottom: -40%; left: -60%; width: 60%;
+    pointer-events: none; will-change: transform;
+    background: linear-gradient(100deg, transparent 0%, rgba(150,240,225,.09) 45%, rgba(190,220,255,.12) 52%, transparent 100%);
+    transform: translate3d(0,0,0) skewX(-14deg);
+    animation: sheen 11s ease-in-out 2.6s infinite;
 }
 .hero-orb {
     position: absolute; border-radius: 50%; pointer-events: none;
@@ -191,28 +221,42 @@ html { scroll-behavior: smooth; }
     font-weight: 800 !important; line-height: 1.06 !important;
     letter-spacing: -.035em !important;
     color: var(--heading) !important;
+}
+.hero h1 a, .hero [data-testid="stHeaderActionElements"] { display: none !important; }
+.hero h1 .w {
+    display: inline-block; overflow: hidden; vertical-align: top;
+    padding: 0 .05em .14em 0; margin-bottom: -.14em;
+}
+.hero h1 .w > span {
+    display: inline-block;
     background: linear-gradient(180deg, #ffffff 30%, #bfeee8 100%);
     -webkit-background-clip: text; background-clip: text;
     -webkit-text-fill-color: transparent;
-    animation: heroEnter .95s var(--ease) .25s both;
+    transform-origin: 0% 100%;
+    animation: wordUp 1.05s var(--spring) backwards;
+    animation-delay: calc(.32s + var(--i, 0) * .12s);
 }
-.hero h1 a, .hero [data-testid="stHeaderActionElements"] { display: none !important; }
 .hero-sub {
     margin: 16px 0 0 !important;
     max-width: 640px;
     font-size: clamp(1rem, 2vw, 1.2rem); line-height: 1.6;
     color: var(--text-2) !important; font-weight: 400;
-    animation: heroEnter .95s var(--ease) .4s both;
+    animation: subIn 1.1s var(--ease) .85s backwards;
 }
-.hero-chips {
-    display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px;
-    animation: heroEnter .95s var(--ease) .55s both;
-}
+.hero-chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
 .chip {
     padding: 7px 14px; border-radius: 999px;
     font-size: .8rem; font-weight: 500; color: var(--text-2);
     background: rgba(5,12,28,.55);
     border: 1px solid rgba(94,221,205,.30);
+    animation: chipIn .9s var(--spring) backwards;
+    animation-delay: calc(1.1s + var(--i, 0) * .1s);
+    transition: transform .5s var(--spring), border-color .3s ease, background .3s ease, color .3s ease;
+}
+.chip:hover {
+    transform: translateY(-3px) scale(1.04);
+    border-color: rgba(94,221,205,.7); color: #ffffff;
+    background: rgba(var(--accent-rgb), .16);
 }
 
 /* ---------- Section headings ---------- */
@@ -225,7 +269,9 @@ html { scroll-behavior: smooth; }
 .sec-eyebrow::after {
     content: ""; width: 48px; height: 1px;
     background: linear-gradient(90deg, var(--accent), transparent);
+    transition: width .9s var(--ease) .35s;
 }
+.sec { scroll-margin-top: 72px; }
 .sec-title {
     margin-top: 8px;
     font-size: clamp(1.35rem, 2.5vw, 1.8rem); font-weight: 700; line-height: 1.2;
@@ -246,7 +292,7 @@ html { scroll-behavior: smooth; }
     border: 1px solid var(--line);
     background: linear-gradient(160deg, var(--surface-raised), rgba(17,24,39,.96));
     box-shadow: 0 20px 40px -28px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.05);
-    transition: transform .35s var(--ease), border-color .3s ease, box-shadow .35s ease;
+    transition: transform .6s var(--spring), border-color .3s ease, box-shadow .4s ease;
 }
 .kpi:nth-child(3) { --k: var(--pos); }
 @supports (backdrop-filter: blur(1px)) {
@@ -257,7 +303,7 @@ html { scroll-behavior: smooth; }
     background: linear-gradient(90deg, var(--k), transparent);
 }
 .kpi:hover {
-    transform: translateY(-4px);
+    transform: translateY(-6px) scale(1.012);
     border-color: var(--line-strong);
     box-shadow: 0 24px 44px -26px rgba(var(--accent-rgb), .4), inset 0 1px 0 rgba(255,255,255,.07);
 }
@@ -282,6 +328,7 @@ html { scroll-behavior: smooth; }
     background: linear-gradient(165deg, var(--panel-top), var(--panel-bot));
     box-shadow: 0 28px 50px -34px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.04);
     padding: 8px 10px;
+    position: relative;
     transition: border-color .3s ease, box-shadow .3s ease;
 }
 [data-testid="stVerticalBlockBorderWrapper"]:hover { border-color: rgba(var(--accent-rgb), .30) !important; }
@@ -289,6 +336,20 @@ html { scroll-behavior: smooth; }
 .panel-sub { margin: 3px 0 8px; font-size: .84rem; color: var(--muted); line-height: 1.45; }
 [data-testid="stPlotlyChart"] { width: 100%; overflow: hidden; }
 [data-testid="stDataFrame"] { border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+
+/* ---------- Glowing borders that follow the pointer (--mx / --my are set by the helper script) ---------- */
+.kpi::after, [data-testid="stVerticalBlockBorderWrapper"]::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
+    pointer-events: none; opacity: 0; transition: opacity .4s ease;
+    background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%),
+        rgba(94,221,205,.9), rgba(59,99,217,.38) 45%, transparent 70%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+}
+.kpi:hover::after { opacity: 1; }
+[data-testid="stVerticalBlockBorderWrapper"]:hover::after { opacity: .7; }
 
 /* ---------- Sidebar ---------- */
 [data-testid="stSidebar"] {
@@ -309,6 +370,32 @@ html { scroll-behavior: smooth; }
     padding-top: 16px; border-top: 1px solid var(--line);
 }
 [data-testid="stSidebar"] [data-testid="stWidgetLabel"] p { color: var(--text-2); font-size: .86rem; font-weight: 500; }
+
+/* ---------- Sidebar navigation + motion ---------- */
+.side-brand { animation: navIn .8s var(--ease) backwards; }
+.side-mark { animation: markBreath 4.5s ease-in-out infinite; }
+.side-title.nav-title { border-top: none; padding-top: 0; margin-top: 0; }
+.nav { position: relative; display: flex; flex-direction: column; gap: 2px; margin: 0 0 6px; }
+.nav-ind {
+    position: absolute; left: 0; top: 0; width: 100%; height: var(--h, 0px);
+    transform: translateY(var(--y, 0px));
+    border-radius: 9px; border-left: 2px solid var(--accent);
+    background: linear-gradient(90deg, rgba(var(--accent-rgb), .20), rgba(var(--accent-rgb), .03));
+    opacity: 0; pointer-events: none;
+    transition: transform .65s var(--spring), height .4s var(--ease), opacity .3s ease;
+}
+.nav.has-active .nav-ind { opacity: 1; }
+.nav-link {
+    position: relative; padding: 9px 12px; border-radius: 9px;
+    font-size: .88rem; font-weight: 500; color: var(--text-2);
+    cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent;
+    transition: color .25s ease, transform .5s var(--spring), background .25s ease;
+    animation: navIn .7s var(--ease) backwards;
+    animation-delay: calc(.3s + var(--i, 0) * 70ms);
+}
+.nav-link:hover { color: #ffffff; transform: translateX(4px); background: rgba(255,255,255,.035); }
+.nav-link.is-active { color: var(--accent-text); font-weight: 600; }
+.nav-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* ---------- Inputs ---------- */
 div[data-baseweb="input"], div[data-baseweb="textarea"], div[data-baseweb="select"] > div {
@@ -355,7 +442,8 @@ li[role="option"]:hover, li[role="option"][aria-selected="true"] { background: r
     border: 1px solid rgba(var(--accent-rgb), .5);
     background: linear-gradient(135deg, #0c8a80 0%, #0f766e 45%, #2f55c9 130%);
     box-shadow: 0 10px 24px -14px rgba(var(--accent-rgb), .55);
-    transition: transform .22s var(--ease), box-shadow .25s ease, filter .25s ease, border-color .25s ease, background .25s ease;
+    transform: translate(var(--tx, 0px), var(--ty, 0px));
+    transition: transform .6s var(--spring), box-shadow .3s ease, filter .25s ease, border-color .25s ease, background .25s ease;
 }
 .stDownloadButton > button, [data-testid="stDownloadButton"] > button {
     background: rgba(var(--accent-rgb), .09);
@@ -369,20 +457,29 @@ li[role="option"]:hover, li[role="option"][aria-selected="true"] { background: r
 [data-testid="stDownloadButton"] > button p { color: inherit !important; margin: 0; position: relative; z-index: 1; }
 .stButton > button:hover, .stDownloadButton > button:hover,
 [data-testid="stDownloadButton"] > button:hover {
-    transform: translateY(-2px);
+    transform: translate(var(--tx, 0px), calc(var(--ty, 0px) - 2px)) scale(1.045);
     filter: brightness(1.1);
     border-color: var(--accent);
     box-shadow: 0 14px 30px -14px rgba(var(--accent-rgb), .55);
 }
 .stButton > button:active, .stDownloadButton > button:active,
 [data-testid="stDownloadButton"] > button:active {
-    transform: translateY(0) scale(.97);
+    transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(.92);
     filter: brightness(.95);
-    transition-duration: .08s;
+    transition-duration: .12s;
 }
 .stButton > button:focus-visible, .stDownloadButton > button:focus-visible {
     outline: 2px solid var(--accent); outline-offset: 2px;
 }
+/* Shine sweep on hover */
+.stButton > button::before, .stDownloadButton > button::before,
+[data-testid="stDownloadButton"] > button::before {
+    content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 45%;
+    background: linear-gradient(100deg, transparent, rgba(255,255,255,.26), transparent);
+    transform: translateX(0) skewX(-18deg); opacity: 0; pointer-events: none;
+}
+.stButton > button:hover::before, .stDownloadButton > button:hover::before,
+[data-testid="stDownloadButton"] > button:hover::before { animation: btnShine .9s ease; }
 /* Ripple: a centred pulse that expands while the button is pressed */
 .stButton > button::after, .stDownloadButton > button::after,
 [data-testid="stDownloadButton"] > button::after {
@@ -449,15 +546,29 @@ li[role="option"]:hover, li[role="option"][aria-selected="true"] { background: r
 .conf-val { text-align: right; font-size: .86rem; color: var(--heading); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* ---------- Scroll reveal (classes are applied by the helper script) ---------- */
-.cfi-pre { opacity: 0; transform: translateY(28px); }
-.cfi-in { animation: revealUp .9s var(--ease) backwards; animation-delay: var(--d, 0ms); }
+.cfi-pre { opacity: 0; transform: translateY(32px) scale(.985); }
+.cfi-in { animation: revealUp 1s var(--ease) backwards; animation-delay: var(--d, 0ms); }
+/* Metric cards: sequential spring entrance */
 .kpi-grid.cfi-pre { opacity: 1; transform: none; }
-.kpi-grid.cfi-pre .kpi { opacity: 0; transform: translateY(24px); }
+.kpi-grid.cfi-pre .kpi { opacity: 0; transform: translateY(34px) scale(.94); }
 .kpi-grid.cfi-in { animation: none; }
 .kpi-grid.cfi-in .kpi {
-    animation: revealUp .8s var(--ease) backwards;
-    animation-delay: calc(var(--i, 0) * 90ms + var(--d, 0ms));
+    animation: kpiIn 1s var(--spring) backwards;
+    animation-delay: calc(var(--i, 0) * 110ms + var(--d, 0ms));
 }
+/* Section headings: eyebrow, masked title wipe, then description */
+.sec.cfi-pre { opacity: 1; transform: none; }
+.sec.cfi-pre .sec-eyebrow, .sec.cfi-pre .sec-desc { opacity: 0; transform: translateY(14px); }
+.sec.cfi-pre .sec-title { opacity: 0; transform: translateY(60%); clip-path: inset(100% -2% -25% -2%); }
+.sec.cfi-pre .sec-eyebrow::after { width: 0; }
+.sec.cfi-in { animation: none; }
+.sec.cfi-in .sec-eyebrow { animation: revealUp .8s var(--ease) backwards; animation-delay: var(--d, 0ms); }
+.sec.cfi-in .sec-title { animation: titleIn 1s var(--ease) backwards; animation-delay: calc(var(--d, 0ms) + 100ms); }
+.sec.cfi-in .sec-desc { animation: descIn .9s var(--ease) backwards; animation-delay: calc(var(--d, 0ms) + 240ms); }
+/* Panel contents follow their panel */
+.cfi-in .panel-title { animation: revealUp .8s var(--ease) backwards; animation-delay: calc(var(--d, 0ms) + 180ms); }
+.cfi-in .panel-sub { animation: revealUp .8s var(--ease) backwards; animation-delay: calc(var(--d, 0ms) + 260ms); }
+.cfi-in [data-testid="stDownloadButton"] { animation: revealUp .8s var(--ease) backwards; animation-delay: calc(var(--d, 0ms) + 420ms); }
 
 /* ---------- Plotly chart entrance and hover (SVG classes are Plotly's own) ---------- */
 .cfi-in .js-plotly-plot .barlayer .point path {
@@ -487,9 +598,16 @@ li[role="option"]:hover, li[role="option"][aria-selected="true"] { background: r
 .cfi-hovering .barlayer .point path { opacity: .42; }
 .cfi-hovering .barlayer .point.cfi-hl path { opacity: 1; filter: drop-shadow(0 0 8px rgba(var(--accent-rgb), .5)); }
 
+/* Filter change: slices pop back in with a spring (class set by the helper script) */
+.cfi-refresh .js-plotly-plot .slice path {
+    transform-box: fill-box; transform-origin: 50% 50%;
+    animation: sliceSwap .8s var(--spring) backwards;
+}
+.cfi-refresh .js-plotly-plot .infolayer .annotation { animation: fadeIn .7s ease backwards; }
+
 /* ---------- Keyframes ---------- */
 @keyframes heroEnter { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes revealUp { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+@keyframes revealUp { from { opacity: 0; transform: translateY(32px) scale(.985); } to { opacity: 1; transform: none; } }
 @keyframes resultIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @keyframes confGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -504,6 +622,27 @@ li[role="option"]:hover, li[role="option"][aria-selected="true"] { background: r
 @keyframes orbA { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(-60px,40px,0) scale(1.12); } }
 @keyframes orbB { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(70px,-30px,0) scale(1.1); } }
 
+@keyframes wordUp { from { opacity: 0; transform: translateY(110%) rotate(5deg); } to { opacity: 1; transform: none; } }
+@keyframes subIn { from { opacity: 0; transform: translateY(16px); filter: blur(8px); } to { opacity: 1; transform: none; filter: blur(0); } }
+@keyframes chipIn { from { opacity: 0; transform: translateY(14px) scale(.88); } to { opacity: 1; transform: none; } }
+@keyframes kpiIn { from { opacity: 0; transform: translateY(34px) scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes titleIn {
+    from { opacity: 0; transform: translateY(60%); clip-path: inset(100% -2% -25% -2%); }
+    to { opacity: 1; transform: none; clip-path: inset(-10% -2% -25% -2%); }
+}
+@keyframes descIn { from { opacity: 0; transform: translateY(14px); filter: blur(6px); } to { opacity: 1; transform: none; filter: blur(0); } }
+@keyframes sliceSwap { from { opacity: .35; transform: scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes navIn { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+@keyframes btnShine { 0% { transform: translateX(0) skewX(-18deg); opacity: 1; } 100% { transform: translateX(480%) skewX(-18deg); opacity: 1; } }
+@keyframes lineFlow { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+@keyframes sheen { 0% { transform: translate3d(0,0,0) skewX(-14deg); } 55%, 100% { transform: translate3d(320%,0,0) skewX(-14deg); } }
+@keyframes markBreath {
+    0%, 100% { box-shadow: 0 0 10px rgba(var(--accent-rgb), .22); }
+    50% { box-shadow: 0 0 22px rgba(var(--accent-rgb), .50); }
+}
+@keyframes atmoA { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(7vmax,5vmax,0) scale(1.1); } }
+@keyframes atmoB { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(-8vmax,-5vmax,0) scale(1.12); } }
+
 /* ---------- Responsive ---------- */
 @media (max-width: 1000px) {
     .kpi-grid, .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -513,6 +652,7 @@ li[role="option"]:hover, li[role="option"][aria-selected="true"] { background: r
     .sec { margin-top: 36px; }
     .hero { margin-bottom: 18px; }
     .hero-orb.o1 { width: 280px; height: 280px; }
+    .stApp::after { display: none; }
     [data-testid="stVerticalBlockBorderWrapper"] { padding: 6px 6px; }
 }
 @media (max-width: 520px) {
@@ -537,7 +677,10 @@ li[role="option"]:hover, li[role="option"][aria-selected="true"] { background: r
         transition: none !important;
         scroll-behavior: auto !important;
     }
-    .cfi-pre, .kpi-grid.cfi-pre .kpi { opacity: 1 !important; transform: none !important; }
+    .cfi-pre, .kpi-grid.cfi-pre .kpi,
+    .sec.cfi-pre .sec-eyebrow, .sec.cfi-pre .sec-title, .sec.cfi-pre .sec-desc {
+        opacity: 1 !important; transform: none !important; clip-path: none !important;
+    }
 }
 """
 
@@ -635,6 +778,8 @@ CFI_SCRIPT = r"""
       io.observe(el);
     }
     bindCharts();
+    watchKpis();
+    setupNav();
   }
 
   /* ---- hover emphasis on bar charts (uses Plotly's own hover events) ---- */
@@ -657,6 +802,26 @@ CFI_SCRIPT = r"""
       } catch (err) {}
     });
     gd.on('plotly_unhover', function () { clearHl(gd); });
+    gd.__cfiSig = sigOf(gd);
+    gd.on('plotly_afterplot', function () {
+      var sg = sigOf(gd);
+      if (sg !== gd.__cfiSig) { gd.__cfiSig = sg; refreshChart(gd); }
+    });
+  }
+  function sigOf(gd) {
+    try {
+      var d = gd.data && gd.data[0];
+      return d ? JSON.stringify([d.values || d.x || null, d.y || null]) : '';
+    } catch (err) { return ''; }
+  }
+  function refreshChart(gd) {
+    if (reduce) return;
+    var host = gd.closest('.cfi-in');
+    if (!host) return;
+    host.classList.remove('cfi-refresh');
+    void host.offsetWidth;
+    host.classList.add('cfi-refresh');
+    later(function () { host.classList.remove('cfi-refresh'); }, 1100);
   }
   function bindCharts() {
     var gds = doc.querySelectorAll('.js-plotly-plot');
@@ -668,53 +833,178 @@ CFI_SCRIPT = r"""
     }
   }
 
-  /* ---- count-up for KPI cards (only the first time, never on reruns) ---- */
+  /* ---- number tween for KPI cards: count-up on first load, smooth change when filters move a value ---- */
+  function parseNum(text) {
+    var m = String(text).trim().match(/^([^0-9-]*)(-?[0-9][0-9,]*)(\.[0-9]+)?(.*)$/);
+    if (!m) return null;
+    var val = parseFloat(m[2].replace(/,/g, '') + (m[3] || ''));
+    if (!isFinite(val)) return null;
+    return { prefix: m[1], suffix: m[4], dec: m[3] ? m[3].length - 1 : 0, comma: m[2].indexOf(',') > -1, val: val };
+  }
+  function fmtNum(info, v) {
+    var s = v.toFixed(info.dec);
+    if (info.comma) {
+      var parts = s.split('.');
+      parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+      s = parts.join('.');
+    }
+    return info.prefix + s + info.suffix;
+  }
+  function animateNumber(box, info, from, to, dur, delay) {
+    var tok = box.__cfiTok = (box.__cfiTok || 0) + 1;
+    var old = box.querySelectorAll('.kpi-ghost');
+    for (var k = 0; k < old.length; k++) if (old[k].parentNode) old[k].parentNode.removeChild(old[k]);
+    var ghost = doc.createElement('span');
+    ghost.className = 'kpi-ghost';
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.textContent = fmtNum(info, from);
+    box.appendChild(ghost);
+    box.classList.add('cfi-counting');
+    function finish() {
+      if (box.__cfiTok !== tok) return;
+      box.classList.remove('cfi-counting');
+      if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
+    }
+    var t0 = null;
+    function step(ts) {
+      if (box.__cfiTok !== tok || !box.isConnected) return;
+      if (t0 === null) t0 = ts;
+      var p = Math.min(1, (ts - t0) / dur);
+      ghost.textContent = fmtNum(info, from + (to - from) * (1 - Math.pow(1 - p, 4)));
+      if (p < 1) P.requestAnimationFrame(step); else finish();
+    }
+    later(function () { P.requestAnimationFrame(step); }, delay);
+    later(finish, delay + dur + 1200);
+  }
   function countKpis(grid) {
     if (reduce) return;
-    var boxes = grid.querySelectorAll('.kpi-value');
-    Array.prototype.forEach.call(boxes, function (box, i) {
-      var id = 'kpi' + i;
-      if (S.counted[id]) return;
-      var num = box.querySelector('.kpi-num');
-      if (!num) return;
-      var m = num.textContent.trim().match(/^([^0-9-]*)(-?[0-9][0-9,]*)(\.[0-9]+)?(.*)$/);
-      if (!m) return;
-      var dec = m[3] ? m[3].length - 1 : 0;
-      var target = parseFloat(m[2].replace(/,/g, '') + (m[3] || ''));
-      if (!isFinite(target) || target === 0) { S.counted[id] = 1; return; }
+    Array.prototype.forEach.call(grid.querySelectorAll('.kpi-value'), function (box, i) {
+      var id = 'kpi' + i, num = box.querySelector('.kpi-num');
+      if (!num || S.counted[id]) return;
+      var info = parseNum(num.textContent);
       S.counted[id] = 1;
-      var useComma = m[2].indexOf(',') > -1;
-      function fmt(v) {
-        var s = v.toFixed(dec);
-        if (useComma) {
-          var parts = s.split('.');
-          parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-          s = parts.join('.');
-        }
-        return m[1] + s + m[4];
-      }
-      var ghost = doc.createElement('span');
-      ghost.className = 'kpi-ghost';
-      ghost.setAttribute('aria-hidden', 'true');
-      ghost.textContent = fmt(0);
-      box.appendChild(ghost);
-      box.classList.add('cfi-counting');
-      function finish() {
-        box.classList.remove('cfi-counting');
-        if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
-      }
-      var dur = 1500, delay = i * 110 + 250, t0 = null;
-      function step(ts) {
-        if (!box.isConnected) return;
-        if (t0 === null) t0 = ts;
-        var p = Math.min(1, (ts - t0) / dur);
-        ghost.textContent = fmt(target * (1 - Math.pow(1 - p, 3)));
-        if (p < 1) P.requestAnimationFrame(step); else finish();
-      }
-      later(function () { P.requestAnimationFrame(step); }, delay);
-      later(finish, delay + dur + 1200);
+      if (!info) return;
+      box.__cfiVal = info.val;
+      if (info.val === 0) return;
+      animateNumber(box, info, 0, info.val, 1600, i * 120 + 250);
     });
   }
+  var kpiMo = null, kpiGrid = null;
+  function watchKpis() {
+    var grid = doc.querySelector('.kpi-grid');
+    if (!grid || grid === kpiGrid) return;
+    kpiGrid = grid;
+    Array.prototype.forEach.call(grid.querySelectorAll('.kpi-value'), function (box) {
+      var num = box.querySelector('.kpi-num'), info = num && parseNum(num.textContent);
+      if (info && typeof box.__cfiVal !== 'number') box.__cfiVal = info.val;
+    });
+    if (reduce) return;
+    if (kpiMo) kpiMo.disconnect();
+    kpiMo = new P.MutationObserver(function (records) {
+      records.forEach(function (r) {
+        var n = r.target.nodeType === 3 ? r.target.parentNode : r.target;
+        if (!n || !n.classList || !n.classList.contains('kpi-num')) return;
+        var box = n.parentNode, info = parseNum(n.textContent);
+        if (!info) return;
+        var from = box.__cfiVal;
+        box.__cfiVal = info.val;
+        if (box.classList.contains('cfi-counting') || typeof from !== 'number' || from === info.val) return;
+        animateNumber(box, info, from, info.val, 900, 0);
+      });
+    });
+    kpiMo.observe(grid, { characterData: true, childList: true, subtree: true });
+  }
+
+  /* ---- pointer-follow glow on cards, magnetic buttons (mouse / pen only, never touch) ---- */
+  var BTN = '.stButton > button, .stDownloadButton > button, [data-testid="stDownloadButton"] > button';
+  var CARD = '.kpi, [data-testid="stVerticalBlockBorderWrapper"]';
+  var lastMove = null, moveRaf = 0, magBtn = null;
+  function resetMagnet(b) { if (b) { b.style.removeProperty('--tx'); b.style.removeProperty('--ty'); } }
+  function applyMove() {
+    moveRaf = 0;
+    var e = lastMove;
+    if (!e || !e.target || !e.target.closest) return;
+    var card = e.target.closest(CARD);
+    if (card) {
+      var r = card.getBoundingClientRect();
+      card.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+      card.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    }
+    var btn = e.target.closest(BTN);
+    if (magBtn && magBtn !== btn) { resetMagnet(magBtn); magBtn = null; }
+    if (btn && !reduce) {
+      var b = btn.getBoundingClientRect();
+      var dx = (e.clientX - (b.left + b.width / 2)) * 0.22;
+      var dy = (e.clientY - (b.top + b.height / 2)) * 0.3;
+      btn.style.setProperty('--tx', Math.max(-7, Math.min(7, dx)) + 'px');
+      btn.style.setProperty('--ty', Math.max(-5, Math.min(5, dy)) + 'px');
+      magBtn = btn;
+    }
+  }
+  function onMove(e) {
+    if (e.pointerType === 'touch') return;
+    lastMove = e;
+    if (!moveRaf) moveRaf = P.requestAnimationFrame(applyMove);
+  }
+  function onLeaveWindow() { resetMagnet(magBtn); magBtn = null; }
+  doc.addEventListener('pointermove', onMove, { passive: true });
+  doc.documentElement.addEventListener('mouseleave', onLeaveWindow);
+
+  /* ---- sidebar navigation: smooth scroll + scroll-spy with a sliding indicator ---- */
+  var navBound = null, spyRaf = 0;
+  function secLabel(sec) { var ey = sec.querySelector('.sec-eyebrow'); return ey ? ey.textContent.trim() : ''; }
+  function updateSpy() {
+    var nav = navBound;
+    if (!nav || !nav.isConnected) return;
+    var secs = doc.querySelectorAll('.sec'), active = '', lim = P.innerHeight * 0.4;
+    for (var i = 0; i < secs.length; i++) {
+      if (secs[i].getBoundingClientRect().top < lim) active = secLabel(secs[i]);
+    }
+    var links = nav.querySelectorAll('.nav-link'), cur = null;
+    for (var j = 0; j < links.length; j++) {
+      var on = links[j].textContent.trim() === active;
+      links[j].classList.toggle('is-active', on);
+      if (on) cur = links[j];
+    }
+    if (cur) {
+      nav.style.setProperty('--y', cur.offsetTop + 'px');
+      nav.style.setProperty('--h', cur.offsetHeight + 'px');
+      nav.classList.add('has-active');
+    } else {
+      nav.classList.remove('has-active');
+    }
+  }
+  function onScroll() {
+    if (!spyRaf) spyRaf = P.requestAnimationFrame(function () { spyRaf = 0; updateSpy(); });
+  }
+  function setupNav() {
+    var nav = doc.querySelector('.nav');
+    if (!nav || nav === navBound) return;
+    navBound = nav;
+    Array.prototype.forEach.call(nav.querySelectorAll('.nav-link'), function (link) {
+      function go() {
+        var secs = doc.querySelectorAll('.sec'), want = link.textContent.trim();
+        for (var i = 0; i < secs.length; i++) {
+          if (secLabel(secs[i]) === want) {
+            secs[i].scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+            break;
+          }
+        }
+        if (P.innerWidth <= 768) {
+          try {
+            var close = doc.querySelector('[data-testid="stSidebarCollapseButton"] button');
+            if (close) later(function () { close.click(); }, 150);
+          } catch (err) {}
+        }
+      }
+      link.addEventListener('click', go);
+      link.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); }
+      });
+    });
+    updateSpy();
+  }
+  doc.addEventListener('scroll', onScroll, { capture: true, passive: true });
 
   /* ---- wiring ---- */
   var mo = new P.MutationObserver(function (records) {
@@ -743,7 +1033,11 @@ CFI_SCRIPT = r"""
 
   S.destroy = function () {
     try { mo.disconnect(); } catch (err) {}
+    try { if (kpiMo) kpiMo.disconnect(); } catch (err) {}
     try { if (io) io.disconnect(); } catch (err) {}
+    try { doc.removeEventListener('pointermove', onMove); } catch (err) {}
+    try { doc.removeEventListener('scroll', onScroll, true); } catch (err) {}
+    try { doc.documentElement.removeEventListener('mouseleave', onLeaveWindow); } catch (err) {}
     timers.forEach(function (t) { P.clearTimeout(t); });
   };
 })();
@@ -959,13 +1253,21 @@ if bundle is not None:
     chips = [f"{len(bundle['df']):,} student reviews",
              f"{len(bundle['aspects']):,} aspect annotations",
              'Sentiment model: Positive · Neutral · Negative']
-chip_html = ''.join(f'<span class="chip">{escape(c)}</span>' for c in chips)
+chip_html = ''.join(f'<span class="chip" style="--i:{i}">{escape(c)}</span>' for i, c in enumerate(chips))
+
+
+def hero_title(text):
+    """Split the headline into words so each one can rise into view in sequence."""
+    return ' '.join(f'<span class="w"><span style="--i:{i}">{escape(w)}</span></span>'
+                    for i, w in enumerate(text.split()))
+
 
 st.markdown(
     '<div class="hero"><span class="hero-orb o1"></span><span class="hero-orb o2"></span>'
+    '<span class="hero-sheen"></span>'
     '<div class="hero-content">'
     '<div class="hero-eyebrow"><span class="dot"></span>Student feedback analytics</div>'
-    '<h1>Campus Feedback Intelligence</h1>'
+    f'<h1>{hero_title("Campus Feedback Intelligence")}</h1>'
     '<p class="hero-sub">Transforming Student Voices into Actionable Insights</p>'
     f'<div class="hero-chips">{chip_html}</div>'
     '</div></div>', unsafe_allow_html=True)
@@ -981,11 +1283,17 @@ aspects = bundle['aspects']
 # --------------------------------------------------------------------------
 # Sidebar filters
 # --------------------------------------------------------------------------
+NAV_ITEMS = ['Overview', 'Aspect analysis', 'Model playground', 'Records']
+nav_html = ('<div class="side-title nav-title">Navigate</div><div class="nav"><span class="nav-ind"></span>'
+            + ''.join(f'<div class="nav-link" role="button" tabindex="0" style="--i:{i}">{escape(n)}</div>'
+                      for i, n in enumerate(NAV_ITEMS))
+            + '</div>')
+
 with st.sidebar:
     st.markdown('<div class="side-brand"><span class="side-mark"></span><div>'
                 '<div class="side-name">Campus Feedback<br>Intelligence</div>'
                 '<div class="side-sub">Analytics console</div></div></div>'
-                '<div class="side-title">Explore feedback</div>', unsafe_allow_html=True)
+                + nav_html + '<div class="side-title">Explore feedback</div>', unsafe_allow_html=True)
     sentiments = sorted(df['sentiment'].dropna().unique().tolist())
     selected = st.multiselect('Sentiment', sentiments, default=sentiments)
     search = st.text_input('Search feedback text')
@@ -1008,7 +1316,7 @@ st.markdown(
 # --------------------------------------------------------------------------
 # Sentiment + aspect overview
 # --------------------------------------------------------------------------
-section('Overview', 'Feedback landscape',
+section(NAV_ITEMS[0], 'Feedback landscape',
         'How students feel overall, and which aspects of campus life they talk about most.')
 left, right = st.columns(2, gap='large')
 with left:
@@ -1023,7 +1331,7 @@ with right:
         panel_head('Most discussed aspects', 'Top 12 aspects by number of annotations')
         render_chart(aspect_bar(bundle['aspect_counts'], len(aspects)), 'chart_aspects')
 
-section('Aspect analysis', 'Sentiment by aspect',
+section(NAV_ITEMS[1], 'Sentiment by aspect',
         'Positive, neutral and negative mentions for the twelve most discussed aspects (unspecified aspects excluded).')
 with panel():
     panel_head('Sentiment by aspect', 'Grouped by aspect and sentiment')
@@ -1032,7 +1340,7 @@ with panel():
 # --------------------------------------------------------------------------
 # Prediction
 # --------------------------------------------------------------------------
-section('Model playground', 'Try a feedback prediction',
+section(NAV_ITEMS[2], 'Try a feedback prediction',
         'Enter a student comment and the trained sentiment model returns its prediction with class probabilities.')
 with panel():
     user_text = st.text_area('Enter a student comment', height=130,
@@ -1050,7 +1358,7 @@ with panel():
 # --------------------------------------------------------------------------
 # Records + download
 # --------------------------------------------------------------------------
-section('Records', 'Feedback records',
+section(NAV_ITEMS[3], 'Feedback records',
         'Search and filter the underlying student comments, then export the filtered set.')
 with panel():
     st.caption(f'Showing the first {min(len(view), 500):,} of {len(view):,} matching records')
