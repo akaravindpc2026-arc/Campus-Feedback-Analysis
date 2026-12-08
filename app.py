@@ -35,15 +35,15 @@ st.set_page_config(page_title='Campus Feedback Intelligence', page_icon='🎓',
 
 FONT = "Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
 SENTIMENT_ORDER = ['Positive', 'Neutral', 'Negative']
-SENTIMENT_COLORS = {'Positive': '#34c38f', 'Neutral': '#e2b04a', 'Negative': '#ef6a73'}
+SENTIMENT_COLORS = {'Positive': '#4ade80', 'Neutral': '#e0a93b', 'Negative': '#ec5b6e'}
 
 # Shared chart palette (matches the CSS theme tokens)
-CHART_TEXT = '#d3e0ed'
-CHART_MUTED = '#93a7bc'
-CHART_GRID = 'rgba(148,170,200,.10)'
-CHART_AXIS = 'rgba(148,170,200,.28)'
-ACCENT = '#2cc4e8'
-PANEL_BG = '#0b1628'
+CHART_TEXT = '#d5dfeb'
+CHART_MUTED = '#8a98ab'
+CHART_GRID = 'rgba(148,163,184,.12)'
+CHART_AXIS = 'rgba(148,163,184,.30)'
+ACCENT = '#14b8a6'
+PANEL_BG = '#1a2336'
 
 
 def color_for(label):
@@ -64,27 +64,30 @@ BASE_CSS = """
 
 :root {
     color-scheme: dark;
-    /* Surfaces */
-    --bg-0: #060c18;
-    --bg-1: #0a1424;
-    --panel-top: rgba(19,32,52,.78);
-    --panel-bot: rgba(10,19,34,.86);
-    --line: rgba(130,170,210,.15);
-    --line-strong: rgba(var(--accent-rgb), .42);
-    /* Text hierarchy */
-    --text: #eaf1f8;
-    --text-2: #b9c8d9;
-    --muted: #93a7bc;
-    --heading: #f4f8fd;
-    /* Accent (one cyan, one blue - used consistently everywhere) */
-    --accent-rgb: 44,196,232;
-    --accent: #2cc4e8;
-    --accent-2: #3b82f6;
-    --accent-text: #8adcf1;
+    /* Page: deep midnight navy */
+    --bg-0: #050914;
+    --bg-1: #070d1c;
+    --bg-2: #0a1226;
+    /* Surfaces: neutral dark slate (clearly lighter than the page, not blue) */
+    --panel-top: rgba(27,36,54,.94);
+    --panel-bot: rgba(17,24,39,.96);
+    --surface-raised: rgba(34,45,66,.9);
+    --line: rgba(148,163,184,.17);
+    --line-strong: rgba(var(--accent-rgb), .48);
+    /* Text hierarchy (slate greys) */
+    --text: #edf2f7;
+    --text-2: #b6c2d2;
+    --muted: #8a98ab;
+    --heading: #f8fafc;
+    /* Accent: refined teal. Royal blue is a secondary accent only. */
+    --accent-rgb: 20,184,166;
+    --accent: #14b8a6;
+    --accent-text: #5eddcd;
+    --accent-2: #3b63d9;
     /* Sentiment palette (mirrors the Plotly colours) */
-    --pos: #34c38f;
-    --neu: #e2b04a;
-    --neg: #ef6a73;
+    --pos: #4ade80;
+    --neu: #e0a93b;
+    --neg: #ec5b6e;
     --ease: cubic-bezier(.22,1,.36,1);
 }
 
@@ -98,11 +101,11 @@ html { scroll-behavior: smooth; }
     color: var(--text);
     overflow-x: hidden;
     background:
-        linear-gradient(rgba(130,170,210,.028) 1px, transparent 1px) 0 0 / 48px 48px,
-        linear-gradient(90deg, rgba(130,170,210,.028) 1px, transparent 1px) 0 0 / 48px 48px,
-        radial-gradient(ellipse 60% 42% at 6% 0%, rgba(var(--accent-rgb), .10), transparent 70%),
-        radial-gradient(ellipse 55% 40% at 96% 28%, rgba(59,130,246,.11), transparent 70%),
-        linear-gradient(165deg, var(--bg-0) 0%, var(--bg-1) 55%, #070f1d 100%);
+        linear-gradient(rgba(148,163,184,.022) 1px, transparent 1px) 0 0 / 48px 48px,
+        linear-gradient(90deg, rgba(148,163,184,.022) 1px, transparent 1px) 0 0 / 48px 48px,
+        radial-gradient(ellipse 60% 40% at 4% 0%, rgba(59,99,217,.12), transparent 70%),
+        radial-gradient(ellipse 50% 38% at 98% 34%, rgba(var(--accent-rgb), .06), transparent 70%),
+        linear-gradient(170deg, var(--bg-0) 0%, var(--bg-1) 55%, var(--bg-2) 100%);
 }
 [data-testid="stMain"], section.main { overflow-x: hidden; }
 [data-testid="stHeader"] { background: transparent; }
@@ -115,8 +118,8 @@ html { scroll-behavior: smooth; }
 [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p,
 .stApp small { color: var(--muted) !important; font-size: .82rem; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: #1b3050; border-radius: 8px; }
-::-webkit-scrollbar-thumb:hover { background: #26416a; }
+::-webkit-scrollbar-thumb { background: #27324a; border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: #38466a; }
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* Hidden helper iframe that carries the scroll / count-up script */
@@ -131,12 +134,12 @@ html { scroll-behavior: smooth; }
     overflow: hidden;
     padding: clamp(30px, 5vw, 64px) clamp(22px, 4vw, 58px);
     border-radius: 16px;
-    border: 1px solid var(--line);
+    border: 1px solid rgba(94,221,205,.26);
     background:
-        radial-gradient(ellipse at 90% 0%, rgba(var(--accent-rgb), .13), transparent 55%),
-        radial-gradient(ellipse at 0% 100%, rgba(59,130,246,.15), transparent 55%),
-        linear-gradient(125deg, #0a1830 0%, #0c2240 58%, #09172b 100%);
-    box-shadow: 0 30px 80px -36px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.06);
+        radial-gradient(ellipse at 92% 0%, rgba(var(--accent-rgb), .30), transparent 55%),
+        radial-gradient(ellipse at 0% 100%, rgba(59,99,217,.34), transparent 58%),
+        linear-gradient(125deg, #0e2557 0%, #0b2d58 46%, #0a3b4c 100%);
+    box-shadow: 0 34px 90px -36px rgba(20,184,166,.28), 0 24px 60px -30px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.10);
     margin-bottom: 24px;
     animation: heroEnter 1s var(--ease) both;
 }
@@ -144,8 +147,8 @@ html { scroll-behavior: smooth; }
     content: "";
     position: absolute; inset: 0;
     background-image:
-        linear-gradient(rgba(148,200,235,.07) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(148,200,235,.07) 1px, transparent 1px);
+        linear-gradient(rgba(180,215,240,.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(180,215,240,.08) 1px, transparent 1px);
     background-size: 34px 34px;
     -webkit-mask-image: linear-gradient(115deg, rgba(0,0,0,.9), transparent 72%);
     mask-image: linear-gradient(115deg, rgba(0,0,0,.9), transparent 72%);
@@ -163,12 +166,12 @@ html { scroll-behavior: smooth; }
 }
 .hero-orb.o1 {
     width: 420px; height: 420px; right: -120px; top: -160px;
-    background: radial-gradient(circle, rgba(var(--accent-rgb), .18), transparent 68%);
+    background: radial-gradient(circle, rgba(var(--accent-rgb), .32), transparent 68%);
     animation: orbA 19s ease-in-out infinite alternate;
 }
 .hero-orb.o2 {
     width: 360px; height: 360px; left: 18%; bottom: -220px;
-    background: radial-gradient(circle, rgba(59,130,246,.20), transparent 68%);
+    background: radial-gradient(circle, rgba(59,99,217,.40), transparent 68%);
     animation: orbB 23s ease-in-out infinite alternate;
 }
 .hero-content { position: relative; z-index: 1; }
@@ -188,7 +191,7 @@ html { scroll-behavior: smooth; }
     font-weight: 800 !important; line-height: 1.06 !important;
     letter-spacing: -.035em !important;
     color: var(--heading) !important;
-    background: linear-gradient(180deg, #ffffff 30%, #b4dcf0 100%);
+    background: linear-gradient(180deg, #ffffff 30%, #bfeee8 100%);
     -webkit-background-clip: text; background-clip: text;
     -webkit-text-fill-color: transparent;
     animation: heroEnter .95s var(--ease) .25s both;
@@ -208,8 +211,8 @@ html { scroll-behavior: smooth; }
 .chip {
     padding: 7px 14px; border-radius: 999px;
     font-size: .8rem; font-weight: 500; color: var(--text-2);
-    background: rgba(8,18,34,.6);
-    border: 1px solid rgba(var(--accent-rgb), .22);
+    background: rgba(5,12,28,.55);
+    border: 1px solid rgba(94,221,205,.30);
 }
 
 /* ---------- Section headings ---------- */
@@ -241,7 +244,7 @@ html { scroll-behavior: smooth; }
     padding: 20px 22px 18px;
     border-radius: 14px;
     border: 1px solid var(--line);
-    background: linear-gradient(160deg, rgba(25,41,66,.74), rgba(11,21,37,.78));
+    background: linear-gradient(160deg, var(--surface-raised), rgba(17,24,39,.96));
     box-shadow: 0 20px 40px -28px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.05);
     transition: transform .35s var(--ease), border-color .3s ease, box-shadow .35s ease;
 }
@@ -289,14 +292,14 @@ html { scroll-behavior: smooth; }
 
 /* ---------- Sidebar ---------- */
 [data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #070e1c 0%, #09142a 100%);
+    background: linear-gradient(180deg, #060b17 0%, #0a1020 100%);
     border-right: 1px solid var(--line);
 }
 .side-brand { display: flex; align-items: center; gap: 12px; margin: 4px 0 20px; }
 .side-mark {
     width: 10px; height: 34px; border-radius: 3px;
     background: linear-gradient(180deg, var(--accent), var(--accent-2));
-    box-shadow: 0 0 16px rgba(var(--accent-rgb), .30);
+    box-shadow: 0 0 16px rgba(var(--accent-rgb), .35);
 }
 .side-name { font-size: .95rem; font-weight: 700; color: var(--heading); line-height: 1.2; }
 .side-sub { font-size: .7rem; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); margin-top: 3px; }
@@ -309,8 +312,8 @@ html { scroll-behavior: smooth; }
 
 /* ---------- Inputs ---------- */
 div[data-baseweb="input"], div[data-baseweb="textarea"], div[data-baseweb="select"] > div {
-    background: rgba(7,14,26,.88) !important;
-    border: 1px solid rgba(130,170,210,.24) !important;
+    background: rgba(8,13,26,.92) !important;
+    border: 1px solid rgba(148,163,184,.26) !important;
     border-radius: 10px !important;
     transition: border-color .25s ease, box-shadow .25s ease;
 }
@@ -327,16 +330,16 @@ div[data-baseweb="select"] > div:focus-within {
     -webkit-text-fill-color: var(--heading);
 }
 .stTextInput input::placeholder, .stTextArea textarea::placeholder {
-    color: #7388a0 !important; -webkit-text-fill-color: #7388a0; opacity: 1;
+    color: #6f7e92 !important; -webkit-text-fill-color: #6f7e92; opacity: 1;
 }
 [data-baseweb="tag"] {
     background: rgba(var(--accent-rgb), .14) !important;
     border: 1px solid rgba(var(--accent-rgb), .36);
     border-radius: 8px !important;
 }
-[data-baseweb="tag"] span { color: #d8f5fc !important; }
+[data-baseweb="tag"] span { color: #d3faf4 !important; }
 div[data-baseweb="popover"] > div, ul[role="listbox"] {
-    background: #0d1a2e !important; border: 1px solid var(--line);
+    background: #121a2b !important; border: 1px solid var(--line);
 }
 li[role="option"] { color: var(--text) !important; transition: background .2s ease; }
 li[role="option"]:hover, li[role="option"][aria-selected="true"] { background: rgba(var(--accent-rgb), .14) !important; }
@@ -350,7 +353,7 @@ li[role="option"]:hover, li[role="option"][aria-selected="true"] { background: r
     font-weight: 600; letter-spacing: .01em;
     color: #ffffff !important;
     border: 1px solid rgba(var(--accent-rgb), .5);
-    background: linear-gradient(135deg, #0b7da3 0%, #2563eb 100%);
+    background: linear-gradient(135deg, #0c8a80 0%, #0f766e 45%, #2f55c9 130%);
     box-shadow: 0 10px 24px -14px rgba(var(--accent-rgb), .55);
     transition: transform .22s var(--ease), box-shadow .25s ease, filter .25s ease, border-color .25s ease, background .25s ease;
 }
@@ -406,7 +409,7 @@ li[role="option"]:hover, li[role="option"][aria-selected="true"] { background: r
 .stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 6px 0 16px; }
 .stat {
     padding: 14px 16px; border-radius: 12px;
-    border: 1px solid var(--line); background: rgba(8,17,31,.62);
+    border: 1px solid var(--line); background: rgba(10,15,28,.7);
 }
 .stat-label { font-size: .7rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 .stat-value { margin-top: 6px; font-size: 1.4rem; font-weight: 700; color: var(--heading); font-variant-numeric: tabular-nums; }
@@ -417,7 +420,7 @@ li[role="option"]:hover, li[role="option"][aria-selected="true"] { background: r
     border-radius: 14px;
     border: 1px solid var(--line);
     border-left: 3px solid var(--c);
-    background: linear-gradient(160deg, rgba(22,37,60,.82), rgba(10,19,34,.86));
+    background: linear-gradient(160deg, var(--surface-raised), rgba(15,21,35,.96));
     animation: resultIn .75s var(--ease) both;
 }
 .pred-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
@@ -855,8 +858,8 @@ def style_fig(fig, height):
         margin=dict(l=8, r=16, t=14, b=8),
         paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
         font=dict(family=FONT, color=CHART_TEXT, size=12),
-        hoverlabel=dict(bgcolor='#0b1628', bordercolor=ACCENT, align='left',
-                        font=dict(family=FONT, color='#eaf1f8', size=13)),
+        hoverlabel=dict(bgcolor='#0c1322', bordercolor=ACCENT, align='left',
+                        font=dict(family=FONT, color='#edf2f7', size=13)),
         legend=dict(font=dict(color=CHART_TEXT, size=12), bgcolor='rgba(0,0,0,0)'),
     )
     return fig
@@ -880,8 +883,8 @@ def sentiment_donut(view):
                     font=dict(color=CHART_TEXT, size=13), bgcolor='rgba(0,0,0,0)'),
         margin=dict(l=8, r=8, t=8, b=36),
         annotations=[dict(
-            text=f'<b>{total:,}</b><br><span style="font-size:12px;color:#93a7bc">reviews</span>',
-            x=0.5, y=0.5, showarrow=False, font=dict(size=30, color='#f4f8fd', family=FONT))],
+            text=f'<b>{total:,}</b><br><span style="font-size:12px;color:#8a98ab">reviews</span>',
+            x=0.5, y=0.5, showarrow=False, font=dict(size=30, color='#f8fafc', family=FONT))],
     )
     return fig
 
@@ -891,7 +894,7 @@ def aspect_bar(aspect_counts, total_annotations):
     share = (data['Mentions'] / max(total_annotations, 1) * 100).tolist()
     fig = go.Figure(go.Bar(
         x=data['Mentions'], y=data['Aspect'], orientation='h',
-        marker=dict(color=data['Mentions'], colorscale=[[0, '#1e56b8'], [1, '#2cc4e8']], line=dict(width=0)),
+        marker=dict(color=data['Mentions'], colorscale=[[0, '#0e5f63'], [1, '#2dd4bf']], line=dict(width=0)),
         text=data['Mentions'], texttemplate='%{x:,}', textposition='outside', cliponaxis=False,
         textfont=dict(color=CHART_TEXT, size=12),
         customdata=share,
